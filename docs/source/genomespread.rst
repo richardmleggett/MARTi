@@ -168,7 +168,9 @@ Things to bear in mind
 * Genome spread is only available for BLAST classification with a genome reference table. Kraken2 and Centrifuge do
   not report where on a genome a read matched, and DIAMOND searches protein databases.
 * With nt, each sequence is a genome of its own and many strains of a species are present, so genome spread is most
-  informative with genome databases such as RefSeq.
+  informative with genome databases such as RefSeq. Because nt doesn't record which sequences belong together, the
+  chromosomes of an organism with more than one (such as *Vibrio cholerae*) are separate genomes there, and the ratio
+  is measured on one of them; the others are listed among the other genomes hit.
 
 Organelles
 ----------
@@ -210,6 +212,12 @@ For nt or core_nt, which have no genome grouping::
 
 The script writes two files, ``<output>`` and ``<output>.groups``. Keep them together in the same directory.
 
+The table also records what each sequence is (chromosome, plasmid, mitochondrion or plastid) and its short name, such
+as *1*, *X* or *pO157*. These come from the assembly reports (the molecule's location and Sequence-Name), or from
+sequence titles in BLAST databases and FASTA files (for example "... chromosome II, complete sequence"). They are only
+used to describe genomes in the GUI (see `Where to see it`_). Tables built with earlier versions of the script still
+work, but without them; rebuild a table to get the names and types.
+
 nt holds a very large number of short gene sequences, so the nt table keeps only sequences of at least 100 kb
 (``--min-length``), plus shorter ones whose title says they are a complete genome, such as viruses, mitochondria and
 plastids, down to 1 kb (``--complete-genome-min-length``; ``--no-complete-genomes`` leaves them out). Each is
@@ -235,9 +243,20 @@ Where to see it
 
 * The taxa table on the dashboard has a **Genome spread** column: green (0.75 or more), amber (0.5 to 0.75), red
   (below 0.5), or the read count when there are too few reads. Hover for details.
-* Click a taxon in the taxa table to see a coverage strip showing where its reads landed on the genome, with contig
-  boundaries marked. The left axis gives the scale: its top is the most reads in any one column of the strip (each
-  column can cover several bins).
+* Click a taxon in the taxa table to see a coverage strip showing where its reads landed on the genome:
+
+  * The genome's sequences (chromosomes, plasmids or contigs) run along the strip in order, with a dashed line where
+    each new one starts. Hover over a line for the sequence's name, accession and length.
+  * When the genome has up to 10 sequences, each is named above the strip, by its short name (such as *1*, *X* or
+    *pO157*) or otherwise its accession. A name is left out if its sequence is too short on the strip for it to fit.
+  * The largest sequence has a shaded background when it makes up more than 80% of the genome, as a chromosome does
+    next to small plasmids. Genomes made of several similar-sized chromosomes aren't shaded.
+  * The left axis gives the scale: its top is the most reads in any one column of the strip (each column can cover
+    several bins).
+
+  Below the strip, the details say how many of the genome's sequences have reads, and list the reads on each
+  sequence (all of them when there are up to 10, otherwise the 10 with most reads). Genomes whose sequences are all
+  known to be chromosomes are described as chromosomes, others as sequences, with plasmids and organelles marked.
 * The sample export on the Samples page can include the spread ratio, read count and reference genome.
 * ``tree_ms*.json`` has a ``genomeSpread`` object on each taxon with data, and ``genome_spread.json`` in the sample
   folder has the per-bin read counts.

@@ -105,7 +105,7 @@ public class GenomeTableIndex implements GenomeLookup {
         if (genomeCache.containsKey(groupKey)) {
             genome = genomeCache.get(groupKey);
         } else {
-            genome = loadGenome(groupKey, molecule, length, kind);
+            genome = loadGenome(groupKey, molecule, length, kind, GenomeTable.parseType(f), GenomeTable.parseName(f));
             genomeCache.put(groupKey, genome);
         }
         if (genome == null) {
@@ -115,17 +115,25 @@ public class GenomeTableIndex implements GenomeLookup {
         return index < 0 ? null : new GenomeTable.Contig(genome, index);
     }
 
-    private GenomeTable.Genome loadGenome(String groupKey, String molecule, long length, String kind) throws IOException {
+    private GenomeTable.Genome loadGenome(String groupKey, String molecule, long length, String kind,
+                                          String type, String label) throws IOException {
         ArrayList<String> molecules = new ArrayList<String>();
         ArrayList<Long> lengths = new ArrayList<Long>();
+        ArrayList<String> types = new ArrayList<String>();
+        ArrayList<String> labels = new ArrayList<String>();
 
-        // Genomes of more than one molecule are listed in the groups file
+        // Genomes of more than one molecule are listed in the groups file:
+        // key, molecule, length, [kind], [name] - the same layout as table columns 0, 4, 3, 5, 6
         for (String line : groups.findAll(groupKey, GROUP_KEY)) {
             String[] f = line.split("\t");
             if (f.length >= 3 && !molecules.contains(f[1])) {
                 try {
                     lengths.add(Long.parseLong(f[2].trim()));
                     molecules.add(f[1]);
+                    String[] asRow = new String[] {f[1], "", "", f[2], f[1],
+                                                   f.length > 3 ? f[3] : "-", f.length > 4 ? f[4] : "-"};
+                    types.add(GenomeTable.parseType(asRow));
+                    labels.add(GenomeTable.parseName(asRow));
                 } catch (NumberFormatException e) {
                     // skip
                 }
@@ -134,9 +142,11 @@ public class GenomeTableIndex implements GenomeLookup {
         if (molecules.isEmpty()) {
             molecules.add(molecule);
             lengths.add(length);
+            types.add(type);
+            labels.add(label);
         }
 
-        return GenomeTable.makeGenome(groupKey, molecules, lengths, minContigLength, minReferenceLength, kind);
+        return GenomeTable.makeGenome(groupKey, molecules, lengths, types, labels, minContigLength, minReferenceLength, kind);
     }
 
     public String getSource() {

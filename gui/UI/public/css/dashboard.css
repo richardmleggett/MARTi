@@ -258,3 +258,4 @@ thead > tr > th.widerColumn{
 .genomeSpreadStripYAxis { stroke: #858796; stroke-width: 1; }
 .genomeSpreadStripYMax { font-weight: 700; }
 .genomeSpreadDisclaimer { font-size: 0.75rem; font-style: italic; color: #858796; margin-top: 0.4rem; }
+.genomeSpreadStripLabel { fill: #5a5c69; }

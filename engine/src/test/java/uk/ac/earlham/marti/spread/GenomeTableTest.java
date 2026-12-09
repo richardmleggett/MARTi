@@ -140,4 +140,35 @@ class GenomeTableTest {
             Files.deleteIfExists(f);
         }
     }
+
+    @Test
+    void recordsSequenceTypesAndNames() throws Exception {
+        Path f = Files.createTempFile("genometable", ".tsv");
+        Files.writeString(f,
+            "#MARTiGenomeTable\tversion=4\ttaxidGrouping=yes\tsource=test\n" +
+            "NC_V1.1\tGCF_VIB\t666\t3000000\tNC_V1.1\tchromosome\tI\n" +
+            "NC_V2.1\tGCF_VIB\t666\t1000000\tNC_V2.1\tchromosome\tII\n" +
+            "NC_E1.1\tGCF_ECO\t562\t4600000\tNC_E1.1\tchromosome\tANONYMOUS\n" +
+            "NC_EP.1\tGCF_ECO\t562\t100000\tNC_EP.1\tplasmid\tpO157\n" +
+            "NC_OLD.1\tGCF_OLD\t1\t200000\tNC_OLD.1\t-\n");
+        try {
+            GenomeTable t = new GenomeTable(f.toString(), 2000, 1000);
+            GenomeTable.Genome vib = t.getContig("NC_V2.1").getGenome();
+            assertEquals("chromosome", vib.getSequenceType());
+            assertEquals("I", vib.getContigLabel(0));
+            assertEquals("II", vib.getContigLabel(1));
+            assertEquals("chromosome", vib.getContigType(1));
+            GenomeTable.Genome eco = t.getContig("NC_EP.1").getGenome();
+            assertNull(eco.getSequenceType(), "Chromosome plus plasmid is described as sequences");
+            assertEquals("plasmid", eco.getContigType(1));
+            assertEquals("pO157", eco.getContigLabel(1));
+            assertNull(eco.getContigLabel(0));
+            // Tables without the new columns still load, with nothing known
+            GenomeTable.Genome old = t.getContig("NC_OLD.1").getGenome();
+            assertNull(old.getSequenceType());
+            assertNull(old.getContigType(0));
+        } finally {
+            Files.deleteIfExists(f);
+        }
+    }
 }

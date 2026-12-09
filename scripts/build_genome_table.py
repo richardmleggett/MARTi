@@ -8,11 +8,12 @@ work out how evenly a taxon's reads are spread across its genome.
 
 Output format (tab-separated):
 
-    #MARTiGenomeTable  version=3  taxidGrouping=yes|no  sortedBy=normalisedAccession  groups=<file>  source=<description>
-    #accession  group_id  taxid  length  molecule  kind
-    NC_000913.3  GCF_000005845.2  511145  4641652  NC_000913.3  -
-    U00096.3     GCF_000005845.2  511145  4641652  NC_000913.3  -
-    NC_012920.1  GCF_000001405.40 9606    16569    NC_012920.1  mitochondrion
+    #MARTiGenomeTable  version=4  taxidGrouping=yes|no  sortedBy=normalisedAccession  groups=<file>  source=<description>
+    #accession  group_id  taxid  length  molecule  kind  name
+    NC_000913.3  GCF_000005845.2  511145  4641652  NC_000913.3  chromosome     -
+    U00096.3     GCF_000005845.2  511145  4641652  NC_000913.3  chromosome     -
+    NC_000001.11 GCF_000001405.40 9606    248956422 NC_000001.11 chromosome    1
+    NC_012920.1  GCF_000001405.40 9606    16569    NC_012920.1  mitochondrion  MT
 
 molecule names the sequence an accession stands for. It differs from accession only when one
 molecule is listed under two accessions (GenBank and RefSeq), so the engine counts its length once.
@@ -21,9 +22,14 @@ tells the engine whether contigs with no group_id may be grouped by strain-level
 "no" for nt / core_nt, where one strain taxid can cover a complete chromosome as well as separate
 gene entries for the same strain.
 
-kind is "mitochondrion" or "plastid" for organelle genomes, "-" otherwise. The engine keeps
-organelles apart from the nuclear genome of the same assembly, because organelles are present in many
-copies per cell and would make the nuclear genome's reads look clustered.
+kind is "mitochondrion" or "plastid" for organelle sequences, "chromosome" or "plasmid" where that
+is known, and "-" otherwise. The engine keeps organelles apart from the nuclear genome of the same
+assembly, because organelles are present in many copies per cell and would make the nuclear genome's
+reads look clustered. Chromosome and plasmid only change how the GUI describes a genome.
+
+name is the sequence's short name, such as "1", "X" or "pO157", used to label it in the GUI's
+coverage strip ("-" if unknown). It comes from the assembly report's Sequence-Name, or from a title
+such as "... chromosome II, complete sequence".
 
 Three ways to build a table:
 
@@ -51,9 +57,9 @@ on demand, with a binary search, rather than loading it all into memory.
 A companion file, <output>.groups, lists the contigs of every genome made of more than one sequence,
 sorted by genome, so the engine can find a whole genome without scanning the table:
 
-    #MARTiGenomeGroups  version=1
-    #key  molecule  length
-    a:GCF_000005845.2  NC_000913.3  4641652
+    #MARTiGenomeGroups  version=2
+    #key  molecule  length  kind  name
+    a:GCF_000005845.2  NC_000913.3  4641652  chromosome  -
 
 Keep the two files together. The table only needs building once per database version.
 """
@@ -65,11 +71,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-HEADER = ("#MARTiGenomeTable\tversion=3\ttaxidGrouping={grouping}\tsortedBy=normalisedAccession"
+HEADER = ("#MARTiGenomeTable\tversion=4\ttaxidGrouping={grouping}\tsortedBy=normalisedAccession"
           "\tgroups={groups}\tsource={source}")
-COLUMNS = "#accession\tgroup_id\ttaxid\tlength\tmolecule\tkind"
-GROUPS_HEADER = "#MARTiGenomeGroups\tversion=1"
-GROUPS_COLUMNS = "#key\tmolecule\tlength"
+COLUMNS = "#accession\tgroup_id\ttaxid\tlength\tmolecule\tkind\tname"
+GROUPS_HEADER = "#MARTiGenomeGroups\tversion=2"
+GROUPS_COLUMNS = "#key\tmolecule\tlength\tkind\tname"
+ORGANELLE_KINDS = {"mitochondrion", "plastid"}
 DB_TAGS = {"ref", "gb", "emb", "dbj", "tpg", "tpe", "tpd", "pdb"}
 
 # Organelle kinds, and the suffix added to a genome key so organelles form genomes of their own
@@ -115,23 +122,54 @@ def group_key(group, taxid, molecule, taxid_grouping, kind="-"):
 
 
 def kind_from_title(title):
-    """Organelle kind from a sequence title, e.g. "Homo sapiens mitochondrion, complete genome"."""
+    """Sequence kind from a title, e.g. "Homo sapiens mitochondrion, complete genome" or
+    "Vibrio cholerae O1 chromosome II, complete sequence"."""
     t = title.lower()
     if "mitochondri" in t or "kinetoplast" in t:
         return "mitochondrion"
     if any(w in t for w in ("chloroplast", "plastid", "apicoplast", "plastome", "cyanelle")):
         return "plastid"
+    if re.search(r"\bplasmid\b", t):
+        return "plasmid"
+    if re.search(r"\bchromosome\b", t):
+        return "chromosome"
+    return "-"
+
+
+def name_from_title(title, kind):
+    """Short name from a title: "chromosome II" -> "II", "plasmid pO157" -> "pO157"."""
+    if kind in ("chromosome", "plasmid"):
+        m = re.search(r"\b" + kind + r"\s+([^\s,;]+)", title, re.IGNORECASE)
+        if m and m.group(1).lower() not in ("complete", "sequence", "genome", "and", "of", "from"):
+            return m.group(1)
+    if kind == "mitochondrion":
+        return "MT"
+    if kind == "plastid":
+        return "PT"
     return "-"
 
 
 def kind_from_location(location):
-    """Organelle kind from an assembly report Assigned-Molecule-Location/Type value."""
+    """Sequence kind from an assembly report Assigned-Molecule-Location/Type value."""
     loc = location.strip().lower()
     if loc in MITOCHONDRIAL_TYPES:
         return "mitochondrion"
     if loc in PLASTID_TYPES:
         return "plastid"
+    if loc == "chromosome":
+        return "chromosome"
+    if loc == "plasmid":
+        return "plasmid"
     return "-"
+
+
+# Sequence-Name values in NCBI assembly reports that aren't real names
+NOT_NAMES = {"na", "anonymous", "unnamed", "unknown", "-"}
+
+
+def clean_name(name):
+    name = name.strip()
+    return name if name and name.lower() not in NOT_NAMES and "\t" not in name else "-"
 
 
 def is_complete_genome(title):
@@ -146,7 +184,7 @@ def open_text(path):
 
 
 def rows_from_blastdb(db, min_length, complete_min_length, blastdbcmd):
-    """Yield (accession, group, taxid, length, molecule, kind) for every sequence of at least
+    """Yield (accession, group, taxid, length, molecule, kind, name) for every sequence of at least
     min_length, and every sequence of at least complete_min_length titled as a complete genome
     (complete_min_length None: don't keep short complete genomes)."""
     cmd = [blastdbcmd, "-db", db, "-entry", "all", "-outfmt", "%a\t%T\t%l\t%t"]
@@ -172,7 +210,8 @@ def rows_from_blastdb(db, min_length, complete_min_length, blastdbcmd):
             kept_complete += 1
         taxid = fields[1] if fields[1].isdigit() else "0"
         kept += 1
-        yield fields[0], "-", taxid, length, fields[0], kind_from_title(title)
+        kind = kind_from_title(title)
+        yield fields[0], "-", taxid, length, fields[0], kind, name_from_title(title, kind)
     if proc.wait() != 0:
         sys.exit(f"Error: blastdbcmd exited with code {proc.returncode}")
     print(f"{seen:,} sequences read, {kept:,} kept ({kept - kept_complete:,} of at least {min_length:,} bp, "
@@ -215,11 +254,12 @@ def rows_from_assembly_reports(summary, reports_dir):
                     continue
                 length = int(f[8])
                 kind = kind_from_location(f[3])
+                name = clean_name(f[0])
                 # List both the GenBank and RefSeq accessions so the table matches whichever the
                 # BLAST database uses. Both belong to the same genome.
                 accs = [acc for acc in (f[6], f[4]) if acc and acc != "na"]
                 for acc in accs:
-                    yield acc, asm, taxid, length, accs[0], kind
+                    yield acc, asm, taxid, length, accs[0], kind, name
     print(f"{n_asm:,} assemblies read", file=sys.stderr)
 
 
@@ -238,18 +278,19 @@ def rows_from_fasta(files, taxid_map_file):
     taxid_map = read_taxid_map(taxid_map_file)
     for path in files:
         group = re.sub(r"\.(fa|fna|fasta|fas)(\.gz)?$", "", Path(path).name)
-        acc, length, kind = None, 0, "-"
+        acc, length, kind, name = None, 0, "-", "-"
         with open_text(path) as fh:
             for line in fh:
                 if line.startswith(">"):
                     if acc:
-                        yield acc, group, taxid_map.get(acc, taxid_map.get(group, "0")), length, acc, kind
+                        yield acc, group, taxid_map.get(acc, taxid_map.get(group, "0")), length, acc, kind, name
                     header = line[1:].strip()
                     acc, length, kind = header.split()[0], 0, kind_from_title(header)
+                    name = name_from_title(header, kind)
                 else:
                     length += len(line.strip())
         if acc:
-            yield acc, group, taxid_map.get(acc, taxid_map.get(group, "0")), length, acc, kind
+            yield acc, group, taxid_map.get(acc, taxid_map.get(group, "0")), length, acc, kind, name
 
 
 def main():
@@ -297,14 +338,14 @@ def main():
     # Keyed by the engine's lookup form; the first row wins if two accessions only differ by version
     seen = {}
     duplicates = 0
-    for acc, group, taxid, length, molecule, kind in rows:
+    for acc, group, taxid, length, molecule, kind, name in rows:
         if length < min_length:
             continue
         key = normalise_accession(acc)
         if key in seen:
             duplicates += 1
             continue
-        seen[key] = (acc, group, taxid, length, molecule, kind)
+        seen[key] = (acc, group, taxid, length, molecule, kind, name)
     if duplicates:
         print(f"Warning: {duplicates:,} accessions were left out because another accession differing only in "
               f"version or prefix was already listed", file=sys.stderr)
@@ -321,21 +362,21 @@ def main():
     # (the engine lines contigs up in that order, whichever way it reads the table)
     members = {}
     for key in keys:
-        acc, group, taxid, length, molecule, kind = seen[key]
+        acc, group, taxid, length, molecule, kind, name = seen[key]
         gk = group_key(group, taxid, molecule, grouping == "yes", kind)
         mols = members.setdefault(gk, {})
         if molecule not in mols:
-            mols[molecule] = length
+            mols[molecule] = (length, kind, name)
     with open(groups_file, "w", encoding="utf-8") as out:
         out.write(GROUPS_HEADER + "\n")
         out.write(GROUPS_COLUMNS + "\n")
         for gk in sorted(members):
             if len(members[gk]) > 1:
-                for molecule, length in members[gk].items():
-                    out.write(f"{gk}\t{molecule}\t{length}\n")
+                for molecule, (length, kind, name) in members[gk].items():
+                    out.write(f"{gk}\t{molecule}\t{length}\t{kind}\t{name}\n")
 
     n_groups = len({v[1] for v in seen.values() if v[1] != "-"})
-    n_organelle = sum(1 for v in seen.values() if v[5] != "-")
+    n_organelle = sum(1 for v in seen.values() if v[5] in ORGANELLE_KINDS)
     print(f"Wrote {len(seen):,} sequences" + (f" in {n_groups:,} genomes" if n_groups else "") +
           (f", {n_organelle:,} of them organelle sequences" if n_organelle else "") +
           f", to {a.output} (and {os.path.basename(groups_file)})", file=sys.stderr)
