@@ -52,6 +52,32 @@ run = sorted(tmp.glob("BAMBI_P8_*"))[0]
     "r2\t562\tEscherichia coli\tspecies\t96.0\t94.2\n"
     "r3\t543\tEnterobacteriaceae\tfamily\t92.0\t90.0\n")
 
+# genomeSpread on two P8 species, as the engine writes it when the BLAST database has a genome reference
+# table: Klebsiella pneumoniae (elevated in P8) with reads bunched in a few places (low ratio), and E. coli
+# evenly spread.
+_spread = {573: {"genome": "GCF_000240185.1", "grouping": "assembly", "refLength": 5682322, "nContigs": 7,
+                 "contigsHit": 2, "reads": 40, "bins": 1000, "binsOccupied": 6, "binsExpected": 39.2,
+                 "spreadRatio": 0.15, "nGenomes": 4},
+           9606: {"genome": "GCF_000001405.40:MT", "grouping": "assembly", "organelle": "mitochondrion",
+                  "refLength": 16569, "nContigs": 1, "contigsHit": 1, "reads": 25, "bins": 165,
+                  "binsOccupied": 3, "binsExpected": 20.1, "spreadRatio": 0.15, "nGenomes": 1},
+           562: {"genome": "GCF_000005845.2", "grouping": "assembly", "refLength": 4641652, "nContigs": 1,
+                 "contigsHit": 1, "reads": 30, "bins": 1000, "binsOccupied": 29, "binsExpected": 29.6,
+                 "spreadRatio": 0.98, "nGenomes": 1}}
+
+
+def _add_spread(node):
+    if node.get("ncbiID") in _spread:
+        node["genomeSpread"] = _spread[node["ncbiID"]]
+    for c in node.get("children", []) or []:
+        _add_spread(c)
+
+
+for _tf in next((sorted(tmp.glob("BAMBI_P8_*"))[0] / "marti").iterdir()).glob("tree_ms*.json"):
+    _t = json.loads(_tf.read_text())
+    _add_spread(_t["tree"])
+    _tf.write_text(json.dumps(_t))
+
 os.environ["MARTI_DIRS"] = str(tmp)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -267,6 +293,27 @@ async def main():
     pr = await server.mcp.get_prompt("write_narrative", {"sample": "BAMBI_P8"})
     msg = pr.messages[0].content.text
     assert "get_narrative_inputs" in msg and "save_narrative" in msg
+    low = un["low_genome_spread"]
+    assert low["available"] and [t["taxid"] for t in low["taxa"]] == [573, 9606], low
+    assert low["taxa"][1]["organelle"] == "mitochondrion" and "organelle" not in low["taxa"][0]
+    assert low["taxa"][0]["spread_ratio"] == 0.15 and low["taxa"][0]["other_genomes_hit"] == 3
+    assert low["taxa"][0]["contigs_hit"] == "2/7" and low["taxa_with_spread_data"] == 3
+    flagged = [r["taxon"] for r in un["elevated_vs_reference"] + un["present_only_in_target_ge5_reads"]
+               if r.get("low_spread")]
+    print("  low genome spread:", [(t["taxon"], t["spread_ratio"]) for t in low["taxa"]], "| flagged rows:", flagged)
+    assert "Klebsiella" in flagged, flagged
+    expected_flags = {"Klebsiella": ["Klebsiella pneumoniae"], "Homo": ["Homo sapiens"]}
+    assert all(r["low_spread_taxa"] == expected_flags[r["taxon"]] for r in
+               un["elevated_vs_reference"] + un["present_only_in_target_ge5_reads"] if r.get("low_spread"))
+    strict = await call("unusual_features", target="BAMBI_P8_1D_19092017", reference_project="bambi",
+                        spread_max_ratio=0.1)
+    assert strict["low_genome_spread"]["taxa"] == []
+    other = await call("unusual_features", target=keys[-1], reference_project="marc")
+    assert other["low_genome_spread"]["available"] is False
+    few = unpack(await server.mcp.call_tool("unusual_features", {"target": "BAMBI_P8_1D_19092017",
+                                                                 "reference": ["BAMBI_P8_1D_19092017"]}))
+    assert "error" in few and few["low_genome_spread"]["taxa"][0]["taxid"] == 573
+    print("  low genome spread returned even with too few reference samples")
     print("  empty sections refused; write_narrative prompt OK")
 
     # error path returns data, not an exception

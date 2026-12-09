@@ -406,12 +406,88 @@ def compare_samples(a: Sample, b: Sample, rank: str = "genus", min_support=DEFAU
     }
 
 
+LOW_SPREAD_MIN_READS = 10
+LOW_SPREAD_MAX_RATIO = 0.5
+
+
+def low_genome_spread(s: Sample, min_reads: int = LOW_SPREAD_MIN_READS, max_ratio: float = LOW_SPREAD_MAX_RATIO,
+                      top_n: int = 15) -> dict:
+    """Taxa whose reads are bunched into a small part of their reference genome (genome spread ratio below
+    max_ratio, with at least min_reads reads). Uses only the sample itself. Genome spread is the same in every
+    min-support tree, so the lowest-threshold tree is used to see every taxon."""
+    tree = s.tree(_ms_or_lowest(s, DEFAULT_SCREEN_MS))
+    with_data = [n for n in tree.nodes.values() if n.genome_spread]
+    if not with_data:
+        return {"available": False,
+                "reason": "No genome spread data for this sample. It needs a BLAST classification with a genome "
+                          "reference table (MARTi 1.1.x or later); Kraken2 and Centrifuge runs never have it."}
+    flagged = {}
+    for n in with_data:
+        sp = n.genome_spread
+        ratio = sp.get("spreadRatio")
+        if ratio is None or sp.get("reads", 0) < min_reads or ratio >= max_ratio:
+            continue
+        flagged[n.taxid] = n
+    # A strain and its species share reads; list only the highest flagged taxon on each lineage
+    top = [n for n in flagged.values()
+           if not any(a.taxid in flagged for a in tree.lineage(n.taxid)[:-1])]
+    top.sort(key=lambda n: -n.genome_spread.get("reads", 0))
+
+    def row(n):
+        sp = n.genome_spread
+        r = {"taxon": n.name, "taxid": n.taxid, "rank": n.rank, "reads_on_genome": sp.get("reads"),
+             "spread_ratio": sp.get("spreadRatio"), "bins_with_reads": sp.get("binsOccupied"),
+             "bins_expected": sp.get("binsExpected"), "bins": sp.get("bins"), "genome": sp.get("genome"),
+             "genome_length": sp.get("refLength"), "grouping": sp.get("grouping")}
+        if sp.get("nContigs", 1) > 1:
+            r["contigs_hit"] = f"{sp.get('contigsHit')}/{sp.get('nContigs')}"
+        if sp.get("nGenomes", 1) > 1:
+            r["other_genomes_hit"] = sp.get("nGenomes") - 1
+        if sp.get("organelle"):
+            r["organelle"] = sp["organelle"]
+        return r
+
+    return {
+        "available": True,
+        "criteria": {"min_reads": min_reads, "max_spread_ratio": max_ratio},
+        "taxa_with_spread_data": len(with_data),
+        "taxa": [row(n) for n in top[:top_n]],
+        "note": ("Spread ratio = genome bins with reads / bins expected if the same number of reads had landed at "
+                 "random (about 1 = evenly spread). A low ratio means the reads sit in a few regions of the "
+                 "reference genome, which suggests misclassification (a conserved region such as rRNA, a mobile "
+                 "element, or contamination in the database), but doesn't prove it. A plasmid or phage at high "
+                 "copy number can also give a low ratio. Rows with an 'organelle' field were measured on the "
+                 "mitochondrial or plastid genome only (the species had too few reads on a nuclear genome); "
+                 "clustering there usually means reads only match conserved organelle genes (e.g. COI, 12S/16S "
+                 "rRNA) of a related species. Taxa whose alignments cover most of a short genome have no ratio "
+                 "and are not listed."),
+    }
+
+
+def _flag_low_spread(rows: list[dict], tree: TaxTree, low: dict) -> None:
+    """Mark rows whose taxon, or a taxon below it, is in the low genome spread list."""
+    if not low.get("available"):
+        return
+    low_ids = {t["taxid"]: t["taxon"] for t in low["taxa"]}
+    if not low_ids:
+        return
+    for r in rows:
+        below = tree.descendants(r["taxid"]) if r["taxid"] in tree.nodes else {r["taxid"]}
+        hits = sorted(low_ids[t] for t in below if t in low_ids)
+        if hits:
+            r["low_spread"] = True
+            r["low_spread_taxa"] = hits
+
+
 def unusual_features(target: Sample, reference: list[Sample], rank: str = "genus",
-                     min_support=DEFAULT_TABLE_MS, top_n: int = 15, pseudocount: float = 0.5) -> dict:
+                     min_support=DEFAULT_TABLE_MS, top_n: int = 15, pseudocount: float = 0.5,
+                     spread_min_reads: int = LOW_SPREAD_MIN_READS,
+                     spread_max_ratio: float = LOW_SPREAD_MAX_RATIO) -> dict:
     """What distinguishes `target` from a reference set (e.g. previous samples from the same site)."""
+    low = low_genome_spread(target, spread_min_reads, spread_max_ratio, top_n)
     reference = [r for r in reference if r.key != target.key]
     if len(reference) < 2:
-        return {"error": "Need at least 2 reference samples."}
+        return {"error": "Need at least 2 reference samples.", "low_genome_spread": low}
     samples = [target] + reference
     taxa, names, m = abundance_matrix(samples, rank, min_support)
     z = clr(m, pseudocount)
@@ -438,6 +514,11 @@ def unusual_features(target: Sample, reference: list[Sample], rank: str = "genus
     dists = [float(np.linalg.norm(zt - z[:, j])) for j in range(1, len(samples))]
     ref_pair = [float(np.linalg.norm(z[:, i] - z[:, j])) for i in range(1, len(samples))
                 for j in range(i + 1, len(samples))]
+    elevated = [row(i) for i in order[::-1][:top_n] if zscore[i] > 2]
+    if low.get("available"):
+        spread_tree = target.tree(_ms_or_lowest(target, DEFAULT_SCREEN_MS))
+        _flag_low_spread(elevated, spread_tree, low)
+        _flag_low_spread(novel, spread_tree, low)
     return {
         "target": target.key, "reference": [r.key for r in reference],
         "rank": RANK_NAME[rank_number(rank)], "min_support": min_support,
@@ -446,11 +527,14 @@ def unusual_features(target: Sample, reference: list[Sample], rank: str = "genus
             "median_aitchison_distance_within_reference": round(float(np.median(ref_pair)), 2) if ref_pair else None,
             "interpretation": "If the first number is much larger than the second, the target is an outlier overall.",
         },
-        "elevated_vs_reference": [row(i) for i in order[::-1][:top_n] if zscore[i] > 2],
+        "elevated_vs_reference": elevated,
         "depleted_vs_reference": [row(i) for i in order[:top_n] if zscore[i] < -2],
         "present_only_in_target_ge5_reads": novel,
         "absent_from_target_but_in_all_reference_ge5_reads": missing,
-        "note": "z-scores are on CLR-transformed abundances with a floor on reference SD; descriptive only.",
+        "low_genome_spread": low,
+        "note": "z-scores are on CLR-transformed abundances with a floor on reference SD; descriptive only. "
+                "Rows marked low_spread contain a taxon whose reads are bunched in a few regions of its genome: "
+                "treat an elevated or new taxon with low_spread as a likely false positive until checked.",
     }
 
 

@@ -153,11 +153,21 @@ def compare_samples(sample_a: str, sample_b: str, rank: str = "genus", min_suppo
 
 @safe
 def unusual_features(target: str, reference: list[str] | None = None, reference_project: str | None = None,
-                     rank: str = "genus", min_support: float = 0.1, top_n: int = 15) -> dict:
+                     rank: str = "genus", min_support: float = 0.1, top_n: int = 15,
+                     spread_min_reads: int = 10, spread_max_ratio: float = 0.5) -> dict:
     """What is unusual about a target sample relative to a reference set (e.g. earlier samples from the
-    same site): overall outlier score, elevated/depleted taxa, taxa unique to or missing from the target."""
+    same site): overall outlier score, elevated/depleted taxa, taxa unique to or missing from the target.
+
+    Also returns low_genome_spread: species (or strains) in the target whose reads are bunched into a few
+    regions of their reference genome (spread ratio below spread_max_ratio, at least spread_min_reads reads).
+    That needs only the target sample, so it is returned even when there are too few reference samples.
+    Low spread suggests misclassification (conserved region, mobile element, database contamination) but
+    doesn't prove it. Elevated or target-only taxa containing such a species are marked low_spread: treat
+    them as likely false positives until checked. "available": false means the run has no genome spread
+    data (Kraken2/Centrifuge, or BLAST without a genome reference table)."""
     ref = store.resolve(reference, reference_project)
-    return A.unusual_features(store.get(target), ref, rank, min_support, top_n)
+    return A.unusual_features(store.get(target), ref, rank, min_support, top_n,
+                              spread_min_reads=spread_min_reads, spread_max_ratio=spread_max_ratio)
 
 
 @safe

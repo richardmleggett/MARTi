@@ -14,13 +14,25 @@ socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
         { "title": "Rank" },
         { "title": "Read Count" },
         { "title": "Summed Count" },
-        { "title": "% of Analysed"}
+        { "title": "% of Analysed"},
+        { "title": "Genome spread",
+          "render": function(data, type) {
+            if (type === 'sort' || type === 'type') {
+              return genomeSpread.spreadSortValue(data);
+            }
+            if (type === 'filter' || type === 'export') {
+              return data && typeof data.spreadRatio === 'number' ? data.spreadRatio.toFixed(2) : '';
+            }
+            return genomeSpread.spreadCellHtml(data);
+          }
+        }
       ],
       "columnDefs": [
         // { "targets": [0,1,2,3,4], "className": "dt-center"},
         { "targets": [2], "className": 'text-nowrap' },
         { "targets": [1,3,4,5], "className": "dt-right"},
-        { "targets": [0,2], "className": "dt-left"}
+        { "targets": [0,2], "className": "dt-left"},
+        { "targets": [6], "className": "dt-center", "type": "num"}
           // {
           //     "targets": [ 6 ],
           //     "visible": false,
@@ -54,6 +66,24 @@ socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
                       id: 'taxaCsvButton'
                       }
                 }]
+    });
+
+    // Clicking a taxon shows where its reads landed on its genome (genome spread)
+    $('#selectedColumn tbody').on('click', 'tr', function(e) {
+      if ($(e.target).closest('a').length) {
+        return;
+      }
+      var taxid = this.getAttribute('data-taxid');
+      if (!taxid || taxid === '0') {
+        return;
+      }
+      $('#selectedColumn tbody tr').removeClass('genomeSpreadSelected');
+      $(this).addClass('genomeSpreadSelected');
+      requestGenomeSpread(Number(taxid), this.getAttribute('data-name'));
+    });
+
+    $('#genomeSpreadPanel').on('click', '.genomeSpreadClose', function() {
+      hideGenomeSpreadPanel();
     });
 
     $("#dataTableSearchBox").keyup(function() {
@@ -613,6 +643,11 @@ socket.on('dashboard-tree-response', function(data) {
     $("#awaitingAnalysisCard").hide();
   }
 
+  if (dashboardSampleName !== data.id || dashboardSampleRunId !== data.run) {
+    hideGenomeSpreadPanel();
+  } else if (genomeSpreadShownTaxon) {
+    requestGenomeSpread(genomeSpreadShownTaxon.taxid, genomeSpreadShownTaxon.name);
+  }
   dashboardSampleName = data.id;
   dashboardSampleRunId = data.run;
 
@@ -888,7 +923,10 @@ donutUpdate(returnTopTaxa(donutNodesWithHigherTaxa));
 
     var rowID = d.name.replace(/ /g, "_").replace(/\./g, "_");
 
-     taxonomyDataTable.row.add([d.name,ncbiUrl,d.ncbiRank,thousandsSeparators(d.value),thousandsSeparators(d.summedValue),d.percOfRootTotal.toFixed(2)]).node().id = rowID;
+     var rowNode = taxonomyDataTable.row.add([d.name,ncbiUrl,d.ncbiRank,thousandsSeparators(d.value),thousandsSeparators(d.summedValue),d.percOfRootTotal.toFixed(2),d.genomeSpread || null]).node();
+     rowNode.id = rowID;
+     rowNode.setAttribute('data-taxid', d.ncbiID);
+     rowNode.setAttribute('data-name', d.name);
 
  // };
 
@@ -1693,3 +1731,32 @@ d3.selectAll(".dashboard-amr-chunk-time").text(dashboardAmrTableChunkTime[dashbo
   //   $("#amrInfoUrl").html('<a href="' + cardUrl + '" target="_blank">'+ cardUrl +'</a>');
   //
   // }
+
+
+// ---------------------------------------------------------------- genome spread coverage strip
+var genomeSpreadShownTaxon = null;
+
+function requestGenomeSpread(taxid, name) {
+  genomeSpreadShownTaxon = { taxid: taxid, name: name };
+  socket.emit('dashboard-genomeSpread-request', { clientId: uuid, taxid: taxid });
+}
+
+function hideGenomeSpreadPanel() {
+  genomeSpreadShownTaxon = null;
+  $('#genomeSpreadPanel').hide().empty();
+  $('#selectedColumn tbody tr').removeClass('genomeSpreadSelected');
+}
+
+socket.on('dashboard-genomeSpread-response', function(data) {
+  if (!genomeSpreadShownTaxon || Number(data.taxid) !== Number(genomeSpreadShownTaxon.taxid)) {
+    return;
+  }
+  var message;
+  if (!data.available) {
+    message = 'Genome spread isn\'t available for this sample. It needs a BLAST classification with a genome reference table (see the MARTi documentation on genome spread).';
+  } else if (!data.entry) {
+    message = 'No coverage data for this taxon. Only taxa at species level or below with at least ' +
+              data.minReads + ' reads placed on a reference genome are shown.';
+  }
+  $('#genomeSpreadPanel').html(genomeSpread.panelHtml(genomeSpreadShownTaxon.name, data.entry, message)).show();
+});

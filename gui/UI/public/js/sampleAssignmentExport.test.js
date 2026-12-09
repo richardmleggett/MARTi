@@ -79,3 +79,17 @@ test('delimited writer quotes separators, quotes and line breaks', () => {
   assert.equal(serializeDelimitedRows([['A;B', '42']], ';'), '"A;B";42');
   assert.equal(serializeDelimitedRows([['A:B', '42']], ':'), '"A:B":42');
 });
+
+test('genome spread columns show the ratio, reads and reference, or "-" when missing', () => {
+  const withSpread = JSON.parse(JSON.stringify(responses));
+  const species = withSpread[0].tree.tree.children[0].children[0].children[0];
+  species.genomeSpread = { genome: 'GCF_1.1', reads: 20, spreadRatio: 0.91 };
+  const result = buildSampleAssignmentExport(samples, withSpread, {
+    ...options, rankScope: 'rank_only', includeUnclassified: false, lineageIds: false, lineageNames: false,
+    columns: { ncbiId: true, genomeSpread: true, genomeSpreadReads: true, genomeSpreadGenome: true }
+  });
+  const lines = result.text.split('\n').map(line => line.split(','));
+  assert.deepEqual(lines[0].slice(3), ['NCBI ID', 'Genome spread ratio', 'Genome spread reads', 'Genome spread reference']);
+  assert.deepEqual(lines.find(row => row[1] === 'run1').slice(3), ['11', '0.91', '20', 'GCF_1.1']);
+  assert.deepEqual(lines.find(row => row[1] === 'run2').slice(3), ['11', '-', '-', '-']);
+});

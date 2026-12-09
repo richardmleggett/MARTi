@@ -722,6 +722,10 @@ observer.on('meta-file-removed', meta => {
     delete sampleAmrDict[runId][sampleId];
   }
 
+  if (sampleGenomeSpreadDict.hasOwnProperty(runId) && sampleGenomeSpreadDict[runId].hasOwnProperty(sampleId)) {
+    delete sampleGenomeSpreadDict[runId][sampleId];
+  }
+
   for (const [uuid, entryData] of Object.entries(clientData)) {
     if (sampleId == entryData.selectedDashboardSample.name && runId == entryData.selectedDashboardSample.runId) {
       entryData.selectedDashboardSample.name = "";
@@ -900,6 +904,19 @@ observer.on('amr-file-added', data => {
 
 });
 
+// The coverage strip is requested on demand, and the dashboard re-requests it whenever the tree
+// updates, so no update notification is needed here.
+function storeGenomeSpread(data) {
+  if (!data || !data.content || !data.id || !data.runName) return;
+  if (!sampleGenomeSpreadDict[data.runName]) {
+    sampleGenomeSpreadDict[data.runName] = {};
+  }
+  sampleGenomeSpreadDict[data.runName][data.id] = data.content;
+}
+
+observer.on('genome-spread-file-added', storeGenomeSpread);
+observer.on('genome-spread-file-updated', storeGenomeSpread);
+
 observer.on('amr-file-updated', data => {
 
   var amrData = data.content;
@@ -1028,6 +1045,8 @@ function commonAvailableTreeLcas(samples) {
   }, Object.keys(firstTrees || {}));
 }
 var sampleAmrDict = {};
+// genome_spread.json per run and sample: per-bin read counts for the coverage strip
+var sampleGenomeSpreadDict = {};
 var alertsDict = {};
 var narrativeDict = {};
 
@@ -1543,6 +1562,23 @@ io.on('connect', function(socket){
         };
 
     });
+
+  socket.on('dashboard-genomeSpread-request', request => {
+    var id = request && request.clientId;
+    if (!id || !clientData[id] || !clientData[id].selectedDashboardSample) return;
+    var sampleName = clientData[id].selectedDashboardSample.name;
+    var runId = clientData[id].selectedDashboardSample.runId;
+    var taxid = Number(request.taxid);
+    var spread = sampleGenomeSpreadDict[runId] && sampleGenomeSpreadDict[runId][sampleName];
+    var entry = spread && spread.taxa && spread.taxa.hasOwnProperty(String(taxid)) ? spread.taxa[String(taxid)] : null;
+    io.to(id).emit('dashboard-genomeSpread-response', {
+      taxid: taxid,
+      available: !!spread,
+      minReads: spread ? spread.minReads : null,
+      entry: entry
+    });
+    console.log(`[${new Date().toLocaleString()}][${id}] Dashboard genome spread sent for taxon ${taxid}`);
+  });
 
   socket.on('dashboard-meta-request', request => {
     var id = request.clientId;

@@ -21,4 +21,16 @@ public interface LCAHit {
     public long getTaxonId();
     public int getTaxonLevel();
     public long getTaxonNode(int level);
+    
+    /**
+     * Start of the alignment on the target (reference) sequence.
+     * 1-based, inclusive, and never greater than getTargetEnd(), whatever the strand.
+     * 0 if the format doesn't give a position.
+     */
+    public int getTargetStart();
+    
+    /**
+     * End of the alignment on the target (reference) sequence. 1-based, inclusive.
+     */
+    public int getTargetEnd();
 }

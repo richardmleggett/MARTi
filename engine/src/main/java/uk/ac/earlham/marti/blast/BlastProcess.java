@@ -33,6 +33,7 @@ public class BlastProcess {
     private int runMeganEvery = 0;
     private int numThreads = 1;
     private boolean classifyThis = false;
+    private String genomeTable = null;
     private MeganFileSet meganFileSet = null;
     
     public BlastProcess(MARTiEngineOptions meo) {
@@ -86,6 +87,12 @@ public class BlastProcess {
                             } else if (tokens[0].compareToIgnoreCase("Dust") == 0) {
                                 //dustString = "'" + tokens[1].replaceAll("^'+", "").replaceAll("'+$", "") + "'";
                                 dustString = tokens[1].replaceAll("^'+", "").replaceAll("'+$", "");
+                            } else if (tokens[0].compareToIgnoreCase("GenomeTable") == 0) {
+                                // Path may contain ':' (e.g. Windows drive), so take everything after the first one
+                                genomeTable = line.substring(line.indexOf(':') + 1).trim();
+                                if (genomeTable.isEmpty()) {
+                                    genomeTable = null;
+                                }
                             } else if (tokens[0].compareToIgnoreCase("options") == 0) {
                                 processOptions = tokens[1];
                             } else {
@@ -168,6 +175,14 @@ public class BlastProcess {
     
     public String getBlastTask() {
         return blastTask;
+    }
+    
+    /**
+     * Genome reference table for the genome spread measure (built by scripts/build_genome_table.py),
+     * or null if none was given.
+     */
+    public String getGenomeTable() {
+        return genomeTable;
     }
     
     public String getBlastDatabase() {

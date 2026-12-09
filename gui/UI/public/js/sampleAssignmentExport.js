@@ -30,7 +30,17 @@
       ['readCount', 'Direct read count', function(node) { return node.value; }],
       ['summedCount', 'Summed read count', function(node) { return node.summedValue; }],
       ['meanIdentity', 'Mean identity', function(node) { return node.meanIdentity == null ? '-' : node.meanIdentity; }],
-      ['meanMaxIdentity', 'Mean max identity', function(node) { return node.meanMaxIdentity == null ? '-' : node.meanMaxIdentity; }]
+      ['meanMaxIdentity', 'Mean max identity', function(node) { return node.meanMaxIdentity == null ? '-' : node.meanMaxIdentity; }],
+      ['genomeSpread', 'Genome spread ratio', function(node) {
+        var s = node.genomeSpread;
+        return s && typeof s.spreadRatio === 'number' ? s.spreadRatio : '-';
+      }],
+      ['genomeSpreadReads', 'Genome spread reads', function(node) {
+        return node.genomeSpread ? node.genomeSpread.reads : '-';
+      }],
+      ['genomeSpreadGenome', 'Genome spread reference', function(node) {
+        return node.genomeSpread ? node.genomeSpread.genome : '-';
+      }]
     ].filter(function(field) { return columns[field[0]]; });
     fields.forEach(function(field) { headers.push(field[1]); });
     if (options.lineageIds) lineageRanks.forEach(function(rank) { headers.push(rank); });

@@ -116,7 +116,7 @@ public class BlastHit implements LCAHit,Comparable {
         // NanoOK14b: "qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore stitle staxids"
         // NanoOK15 : "qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore stitle qcovs staxids"
         
-        if ((fields.length >= 13) || (fields.length <= 15)) {        
+        if ((fields.length >= 13) && (fields.length <= 15)) {        
             queryName = fields[0];
             targetName = fields[1];
             identity = Double.parseDouble(fields[2]);
@@ -293,6 +293,15 @@ public class BlastHit implements LCAHit,Comparable {
 
     public int getHitEnd() {
         return targetEnd;
+    }
+    
+    public int getTargetStart() {
+        // sstart > send for hits on the reverse strand
+        return Math.min(targetStart, targetEnd);
+    }
+    
+    public int getTargetEnd() {
+        return Math.max(targetStart, targetEnd);
     }
         
     public String getEValueString() {

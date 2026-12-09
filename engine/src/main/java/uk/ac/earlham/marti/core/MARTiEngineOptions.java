@@ -177,6 +177,12 @@ public class MARTiEngineOptions implements Serializable {
     private String AIModel = null;
     private String AIAPIKey = null;
     private int queryAIEvery = 0;
+    private int genomeSpreadBins = 1000;
+    private int genomeSpreadMinBinWidth = 100;
+    private int genomeSpreadMinContigLength = 2000;
+    private int genomeSpreadMinReferenceLength = 1000;
+    private int genomeSpreadMinReads = 10;
+    private long genomeSpreadMaxTableMemory = 2L << 30;   // 2 GB
     private int lastAIQuery = 0;
     private MinSupportDenominator minSupportDenominator = MinSupportDenominator.ASSIGNED_READS;
     
@@ -1105,6 +1111,18 @@ public class MARTiEngineOptions implements Serializable {
                                 AIAPIKey = tokens[1];
                             } else if (tokens[0].compareToIgnoreCase("AIQueryInterval") == 0) {
                                 queryAIEvery = Integer.parseInt(tokens[1]);
+                            } else if (tokens[0].compareToIgnoreCase("GenomeSpreadBins") == 0) {
+                                genomeSpreadBins = Integer.parseInt(tokens[1].trim());
+                            } else if (tokens[0].compareToIgnoreCase("GenomeSpreadMinBinWidth") == 0) {
+                                genomeSpreadMinBinWidth = Integer.parseInt(tokens[1].trim());
+                            } else if (tokens[0].compareToIgnoreCase("GenomeSpreadMinContigLength") == 0) {
+                                genomeSpreadMinContigLength = Integer.parseInt(tokens[1].trim());
+                            } else if (tokens[0].compareToIgnoreCase("GenomeSpreadMinReferenceLength") == 0) {
+                                genomeSpreadMinReferenceLength = Integer.parseInt(tokens[1].trim());
+                            } else if (tokens[0].compareToIgnoreCase("GenomeSpreadMinReads") == 0) {
+                                genomeSpreadMinReads = Integer.parseInt(tokens[1].trim());
+                            } else if (tokens[0].compareToIgnoreCase("GenomeSpreadMaxTableMemory") == 0) {
+                                genomeSpreadMaxTableMemory = uk.ac.earlham.marti.spread.GenomeTableLoader.parseSize(tokens[1]);
                             } else if (tokens[0].compareToIgnoreCase("LCAMinSupportDenominator") == 0) {
                                 if (tokens.length < 2) {
                                     System.out.println("Error: LCAMinSupportDenominator requires a value");
@@ -1642,6 +1660,46 @@ public class MARTiEngineOptions implements Serializable {
         }
     }
     
+    public int getGenomeSpreadBins() {
+        return genomeSpreadBins;
+    }
+    
+    public int getGenomeSpreadMinBinWidth() {
+        return genomeSpreadMinBinWidth;
+    }
+    
+    public int getGenomeSpreadMinContigLength() {
+        return genomeSpreadMinContigLength;
+    }
+    
+    public int getGenomeSpreadMinReferenceLength() {
+        return genomeSpreadMinReferenceLength;
+    }
+    
+    public int getGenomeSpreadMinReads() {
+        return genomeSpreadMinReads;
+    }
+    
+    /**
+     * Load the genome reference table into memory only if it is estimated to use less than this
+     * many bytes; otherwise read it from disk on demand.
+     */
+    public long getGenomeSpreadMaxTableMemory() {
+        return genomeSpreadMaxTableMemory;
+    }
+    
+    /**
+     * Genome reference table of the BLAST process used for classification, or null.
+     */
+    public String getGenomeSpreadTable() {
+        for (BlastProcess bp : blastProcesses) {
+            if (bp.useForClassifying() && bp.getGenomeTable() != null) {
+                return bp.getGenomeTable();
+            }
+        }
+        return null;
+    }
+    
     public boolean continueFromPrevious() {
         return continueFromPreviousPlace;
     }
@@ -1694,6 +1752,13 @@ public class MARTiEngineOptions implements Serializable {
             pw.println("AIModel=" + AIModel);            
             pw.println("AIAPIKey=" + AIAPIKey);            
             pw.println("queryAIEvery=" + queryAIEvery);            
+            pw.println("genomeSpreadTable=" + getGenomeSpreadTable());
+            pw.println("genomeSpreadBins=" + genomeSpreadBins);
+            pw.println("genomeSpreadMinBinWidth=" + genomeSpreadMinBinWidth);
+            pw.println("genomeSpreadMinContigLength=" + genomeSpreadMinContigLength);
+            pw.println("genomeSpreadMinReferenceLength=" + genomeSpreadMinReferenceLength);
+            pw.println("genomeSpreadMinReads=" + genomeSpreadMinReads);
+            pw.println("genomeSpreadMaxTableMemory=" + genomeSpreadMaxTableMemory);
         }
     }
     

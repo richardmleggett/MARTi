@@ -35,6 +35,9 @@ import javax.json.stream.JsonGenerator;
 import uk.ac.earlham.lcaparse.TaxonomyNodeData;
 import uk.ac.earlham.marti.centrifuge.CentrifugeClassifierItem;
 import uk.ac.earlham.marti.kraken2.Kraken2ClassifierItem;
+import uk.ac.earlham.marti.spread.GenomeSpreadStats;
+import uk.ac.earlham.marti.spread.GenomeLookup;
+import uk.ac.earlham.marti.spread.GenomeTableLoader;
 
 /**
  * Represent overall results (essentially, taxonomic classifications) for all barcodes.
@@ -52,6 +55,8 @@ public class MARTiResults {
     private SimplifiedRank mr = new SimplifiedRank();
     // Diversity calculated in writeTree, waiting to be attached to the matching accumulation point
     private Hashtable<String, DiversitySnapshot> pendingDiversity = new Hashtable<String, DiversitySnapshot>();
+    // Genome spread (null unless the classifying BLAST process has a genome reference table)
+    private GenomeSpreadStats genomeSpread = null;
     
     /**
     * Class constructor.
@@ -69,6 +74,41 @@ public class MARTiResults {
     * @param  pfp  LCAFileParser object of the parsed file
     * @return chunk number 
     */
+    /**
+    * Load the genome reference table for the genome spread measure, if one is configured.
+    * Called once at start-up, before any chunks are processed.
+    */
+    public void initialiseGenomeSpread() {
+        String tableFile = options.getGenomeSpreadTable();
+        if (tableFile == null) {
+            options.getLog().println("Genome spread: no GenomeTable for the classifying BLAST process, so not calculated.");
+            return;
+        }
+        
+        try {
+            long startTime = System.nanoTime();
+            long timeDiff;
+            options.getLog().printlnLogAndScreen("Opening genome reference table " + tableFile);
+            GenomeLookup table = GenomeTableLoader.open(tableFile,
+                                                        options.getGenomeSpreadMinContigLength(),
+                                                        options.getGenomeSpreadMinReferenceLength(),
+                                                        options.getGenomeSpreadMaxTableMemory(),
+                                                        Runtime.getRuntime().maxMemory(),
+                                                        message -> options.getLog().printlnLogAndScreen(message));
+            timeDiff = (System.nanoTime() - startTime) / 1000000;
+            options.getLog().printlnLogAndScreen("Timing: Genome reference table opened (" + table.describe() + ") in " + timeDiff + " ms");
+            genomeSpread = new GenomeSpreadStats(table, options.getGenomeSpreadBins(), options.getGenomeSpreadMinBinWidth(), options.getGenomeSpreadMinReads());
+        } catch (Exception e) {
+            options.getLog().printlnLogAndScreen("Warning: couldn't load genome reference table " + tableFile + " - genome spread won't be calculated (" + e.getMessage() + ")");
+            options.addAlert(new MARTiAlert(MARTiAlert.TYPE_WARNING, "Couldn't load genome reference table " + tableFile + ". Genome spread won't be calculated."));
+            genomeSpread = null;
+        }
+    }
+    
+    public GenomeSpreadStats getGenomeSpread() {
+        return genomeSpread;
+    }
+    
     public int addChunk(int bc, LCAFileParser pfp) {
         int fileCount = 0;
         int returnedChunkNumber = 0;
@@ -88,11 +128,23 @@ public class MARTiResults {
         
         Hashtable<String, LCAHitSet> hitsByQuery = pfp.getHitsByQuery();
         Set<String> keys = hitsByQuery.keySet();        
+        long spreadTime = 0;
+        int spreadPlaced = 0;
         for (String queryName : keys) {
             LCAHitSet hs = hitsByQuery.get(queryName);      
             long taxon = hs.getAssignedTaxon();
             long readLength = options.getReadStatistics().getReadLength(bc, queryName, true);
             taxonomy.countRead(bc, taxon, readLength);            
+            if (genomeSpread != null) {
+                long startTime = System.nanoTime();
+                if (genomeSpread.registerRead(bc, hs, taxon, taxonomy)) {
+                    spreadPlaced++;
+                }
+                spreadTime += System.nanoTime() - startTime;
+            }
+        }
+        if (genomeSpread != null) {
+            options.getLog().println("Timing: Genome spread for barcode " + bc + " placed " + spreadPlaced + " of " + keys.size() + " reads in " + (spreadTime / 1000000) + " ms");
         }
         
         if (chunkCount.containsKey(bc)) {
@@ -168,6 +220,13 @@ public class MARTiResults {
                 tnd.calculateMeans();
                 treeBuilder.add("meanIdentity", meanStr);
                 treeBuilder.add("meanMaxIdentity", maxStr);               
+            }
+            
+            if (genomeSpread != null) {
+                JsonObjectBuilder spreadBuilder = genomeSpread.getTreeJson(bc, n.getId());
+                if (spreadBuilder != null) {
+                    treeBuilder.add("genomeSpread", spreadBuilder);
+                }
             }
             
             if(pwAssignments != null) {
@@ -395,6 +454,39 @@ public class MARTiResults {
         options.copyFile(jsonFilename, jsonFilenameFinal);
         //options.copyFile(assignmentsFilename,  assignmentsFilenameFinal); // No longer needed by GUI      
     }    
+    
+    /**
+    * Write genome_spread.json for a barcode: per-bin read counts for each taxon's genome, used by
+    * the GUI to draw coverage strips. Written to the lcaparse directory and then copied into place,
+    * like the tree files. Does nothing if genome spread isn't being calculated.
+    *
+    * @param  bc    barcode index (or 0 if not barcoded)
+    */
+    public synchronized void writeGenomeSpread(int bc) {
+        if (genomeSpread == null) {
+            return;
+        }
+        
+        String tempFilename;
+        if (bc > 0) {
+            tempFilename = options.getLCAParseDirectory() + File.separator + "genome_spread_barcode" + bc + ".json";
+        } else {
+            tempFilename = options.getLCAParseDirectory() + File.separator + "genome_spread.json";
+        }
+        String finalFilename = options.getMARTiJSONDirectory(bc) + File.separator + "genome_spread.json";
+        
+        try {
+            long startTime = System.nanoTime();
+            genomeSpread.writeFile(bc, taxonomy, MARTiEngine.VERSION_STRING, tempFilename);
+            options.copyFile(tempFilename, finalFilename);
+            long timeDiff = (System.nanoTime() - startTime) / 1000000;
+            int[] placed = genomeSpread.getPlacedCounts(bc);
+            options.getLog().println("Written " + finalFilename + " (" + placed[0] + " reads placed, " + placed[1] + " not in genome table, " + placed[2] + " placed on their species' leading genome rather than a better-scoring hit)");
+            options.getLog().println("Timing: genome_spread.json for barcode " + bc + " written in " + timeDiff + " ms (table " + genomeSpread.getTable().describe() + ")");
+        } catch (Exception e) {
+            options.getLog().printlnLogAndScreen("Warning: couldn't write " + finalFilename + ": " + e.getMessage());
+        }
+    }
     
     /**
     * Get AMR results object. 

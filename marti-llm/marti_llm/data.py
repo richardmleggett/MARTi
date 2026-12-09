@@ -108,6 +108,9 @@ class TaxNode:
     bases_clade: int
     srank: int = 0         # MARTi simplified rank (1=domain ... 7=genus, 8=species, 9=subspecies, 0=no rank)
     children: list[int] = field(default_factory=list)
+    # MARTi "genomeSpread": how evenly this taxon's reads are spread across its genome (species level
+    # and below, BLAST classification with a genome reference table only; None otherwise)
+    genome_spread: dict | None = None
 
 
 class TaxTree:
@@ -136,6 +139,7 @@ class TaxTree:
                 bases_clade=int(raw.get("summedYield", 0)),
                 srank=int(raw["rank"]) if str(raw.get("rank", "")).lstrip("-").isdigit()
                 else SIMPLIFIED_RANK.get((raw.get("ncbiRank") or "").strip().lower(), 0),
+                genome_spread=raw.get("genomeSpread") if isinstance(raw.get("genomeSpread"), dict) else None,
             )
             self.nodes[taxid] = node
             self.by_name.setdefault(node.name.lower(), taxid)

@@ -293,6 +293,11 @@ public class ReadClassifier {
                                         options.getResults().storeAccumulationData(barcode, fastaChunkNumber, chunkNumberByOrderCompleted, md.getReadsAnalysed(), md.getLastChunkAnalysedTime(), s);
                                         options.getResults().writeAccumulationJson(barcode, s);                                
                                     }
+                                    
+                                    // Genome spread doesn't depend on min support, so written once per chunk.
+                                    // Must come before sample.json is updated, as the GUI reads a sample's
+                                    // files when sample.json changes.
+                                    options.getResults().writeGenomeSpread(barcode);
                                 
                                 }
 

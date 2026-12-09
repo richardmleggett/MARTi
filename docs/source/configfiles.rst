@@ -45,6 +45,16 @@ You can run multiple BLAST processes. Each begins with the Keyword BlastProcess.
    :file: table4.csv
    :delim: tab
 
+Genome spread settings
+----------------------
+
+Genome spread measures how evenly the reads assigned to each taxon are spread across its genome (see :ref:`genomespread`). It is calculated when the classifying BLAST process has a ``GenomeTable``. These optional settings change how it works.
+
+.. csv-table::
+   :header-rows: 1
+   :file: table_genomespread.csv
+   :delim: tab
+
 Diamond processes
 -----------------
 

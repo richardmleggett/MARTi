@@ -114,6 +114,13 @@ async function emitAssociatedFiles (sampleJsonPath, isUpdate) {
       } catch (err) {
         console.error(`[AMR ${eventPrefix.toUpperCase()} ERROR] ${fullPath}:`, err.message);
       }
+    } else if (name === 'genome_spread.json') {
+      try {
+        const fileContent = await safeJsonRead(fullPath);
+        this.emit(`genome-spread-file-${eventPrefix}`, { id: sampleName, runName, content: fileContent });
+      } catch (err) {
+        console.error(`[GENOME SPREAD ${eventPrefix.toUpperCase()} ERROR] ${fullPath}:`, err.message);
+      }
     } else if (name === 'metadata.json') {
       try {
         const fileContent = await safeJsonRead(fullPath);
