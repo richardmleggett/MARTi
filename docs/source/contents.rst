@@ -37,6 +37,7 @@
    guidashboard
    guicompare
    diversity
+   genomespread
    downstream
 
 .. toctree::

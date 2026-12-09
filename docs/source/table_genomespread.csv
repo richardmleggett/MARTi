@@ -1,0 +1,7 @@
+Keyword	Example	Meaning
+GenomeSpreadBins	1000	Number of equal bins each genome is split into. Default 1000.
+GenomeSpreadMinBinWidth	100	Minimum bin width in bp, so short genomes get fewer bins (a 16.5 kb mitochondrial genome gets 165). Default 100.
+GenomeSpreadMinContigLength	2000	Contigs shorter than this are left out of the genome, as long reads can't align to them properly. Genomes under 100 kb (viruses, organelles) keep all their sequences. Default 2000.
+GenomeSpreadMinReferenceLength	1000	Genomes shorter than this are ignored. Default 1000.
+GenomeSpreadMinReads	10	Minimum reads on a genome before a spread ratio is reported. Default 10.
+GenomeSpreadMaxTableMemory	2G	Load the genome reference table into memory only if that is estimated to use less than this (or half the Java heap, if less); otherwise read it from disk on demand. Accepts K, M or G; a plain number is MB. Default 2G.

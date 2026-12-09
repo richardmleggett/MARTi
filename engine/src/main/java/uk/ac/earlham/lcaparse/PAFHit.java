@@ -155,5 +155,19 @@ public class PAFHit implements LCAHit {
     
     public int getLength() {
         return basesInMapping;
+    }
+    
+    public int getTargetLength() {
+        return targetLength;
+    }
+    
+    public int getTargetStart() {
+        // PAF target start is 0-based
+        return targetStart + 1;
+    }
+    
+    public int getTargetEnd() {
+        // PAF target end is 0-based and exclusive, so the same number 1-based inclusive
+        return targetEnd;
     }    
 }

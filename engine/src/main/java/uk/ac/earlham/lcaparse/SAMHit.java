@@ -21,6 +21,7 @@ public class SAMHit implements LCAHit {
     private int matches;
     @SuppressWarnings("unused")
     private int pos;
+    private int referenceLength = 0;
     private int mapQ;
     @SuppressWarnings("unused")
     private int flag;
@@ -39,6 +40,7 @@ public class SAMHit implements LCAHit {
             targetName = fields[2];
             pos = Integer.parseInt(fields[3]);
             mapQ = Integer.parseInt(fields[4]);
+            referenceLength = getReferenceLengthFromCigar(fields[5]);
             // CIGAR 5
             // RNEXT 6
             // PNEXT 7
@@ -109,4 +111,43 @@ public class SAMHit implements LCAHit {
         }
         return 0;
     }    
+    
+    /**
+     * Number of reference bases an alignment covers, from its CIGAR string
+     * (sum of M, D, N, = and X operations). 0 if the CIGAR is unavailable ("*").
+     */
+    static int getReferenceLengthFromCigar(String cigar) {
+        int length = 0;
+        int number = 0;
+        
+        if (cigar == null || cigar.equals("*")) {
+            return 0;
+        }
+        
+        for (int i=0; i<cigar.length(); i++) {
+            char c = cigar.charAt(i);
+            if (Character.isDigit(c)) {
+                number = (number * 10) + (c - '0');
+            } else {
+                if ((c == 'M') || (c == 'D') || (c == 'N') || (c == '=') || (c == 'X')) {
+                    length += number;
+                }
+                number = 0;
+            }
+        }
+        
+        return length;
+    }
+    
+    public int getTargetStart() {
+        // SAM POS is already 1-based
+        return pos;
+    }
+    
+    public int getTargetEnd() {
+        if (referenceLength > 0) {
+            return pos + referenceLength - 1;
+        }
+        return pos;
+    }
 }

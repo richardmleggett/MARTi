@@ -237,3 +237,24 @@ thead > tr > th.widerColumn{
 #narrativeSections p { margin-bottom: 0.25rem; line-height: 1.5; color: #3a3b45; }
 #narrativeChecks.narrativeChecksOk { color: #1e7b34; }
 #narrativeChecks ul { margin: 0.25rem 0 0; padding-left: 1.25rem; }
+
+/* Genome spread */
+.genomeSpreadBadge { font-size: 0.8rem; min-width: 2.6rem; }
+.genomeSpread-good { background-color: #1cc88a; color: #fff; }
+.genomeSpread-moderate { background-color: #f6c23e; color: #333; }
+.genomeSpread-poor { background-color: #e74a3b; color: #fff; }
+.genomeSpread-insufficient { background-color: #eaecf4; color: #6e707e; }
+.genomeSpreadNone { color: #b7b9cc; }
+#selectedColumn tbody tr { cursor: pointer; }
+#selectedColumn tbody tr.genomeSpreadSelected { background-color: #eef1fb; }
+.genomeSpreadPanel { border-top: 1px solid #e3e6f0; margin-top: 0.75rem; padding-top: 0.5rem; }
+.genomeSpreadStripWrap { overflow-x: auto; margin: 0.25rem 0 0.5rem 0; }
+.genomeSpreadStripBg { fill: #f8f9fc; stroke: #d1d3e2; stroke-width: 1; }
+.genomeSpreadStripLargest { fill: #e8ecf8; }
+.genomeSpreadStripBar { fill: #4e73df; }
+.genomeSpreadStripBoundary { stroke: #858796; stroke-width: 1; stroke-dasharray: 2,2; }
+.genomeSpreadStripAxis { font-size: 10px; fill: #858796; }
+.genomeSpreadOrganelle { font-size: 0.7rem; color: #858796; font-weight: 700; }
+.genomeSpreadStripYAxis { stroke: #858796; stroke-width: 1; }
+.genomeSpreadStripYMax { font-weight: 700; }
+.genomeSpreadDisclaimer { font-size: 0.75rem; font-style: italic; color: #858796; margin-top: 0.4rem; }

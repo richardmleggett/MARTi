@@ -159,6 +159,9 @@ public class MARTiConfigFile {
                     pw.println("    MaxE:" + bp.getMaxE());
                     pw.println("    MaxTargetSeqs:" + bp.getMaxTargetSeqs());
                     pw.println("    BlastThreads:" + bp.getNumThreads());
+                    if (bp.getGenomeTable() != null) {
+                        pw.println("    GenomeTable:" + bp.getGenomeTable());
+                    }
                     if (bp.useForClassifying()) {
                         pw.println("    UseToClassify");
                     }
@@ -227,6 +230,18 @@ public class MARTiConfigFile {
             pw.println("LCAMinLength:" + options.getLCAMinLength());
             pw.println("LCAMinReadLength:" + options.getLCAMinReadLength());
             pw.println("LCAMinSupportDenominator: filteredReads");
+            
+            pw.println("");
+            pw.println("# Genome spread measures how evenly the reads assigned to each taxon are spread across its genome.");
+            pw.println("# It needs a genome reference table for the classifying BLAST database, given as GenomeTable in its");
+            pw.println("# BlastProcess block (build one with scripts/build_genome_table.py). Optional settings (defaults shown):");
+            pw.println("# GenomeSpreadBins:1000                  number of bins each genome is split into");
+            pw.println("# GenomeSpreadMinBinWidth:100            minimum bin width in bp (short genomes get fewer bins)");
+            pw.println("# GenomeSpreadMinContigLength:2000       contigs shorter than this are left out (genomes under 100 kb keep all)");
+            pw.println("# GenomeSpreadMinReferenceLength:1000    genomes shorter than this are ignored");
+            pw.println("# GenomeSpreadMinReads:10                minimum reads before a spread ratio is reported");
+            pw.println("# GenomeSpreadMaxTableMemory:2G          load the table into memory if it would use less than this,");
+            pw.println("#                                        otherwise read it from disk on demand");
             
             pw.println("");
             pw.println("# Metadata blocks can be used to describe the sample being analysed.");

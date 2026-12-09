@@ -15,7 +15,7 @@ import uk.ac.earlham.marti.schedule.*;
  * @author Richard M. Leggett
  */
 public class MARTiEngine {
-    public final static String VERSION_STRING = "v1.1.0";
+    public final static String VERSION_STRING = "v1.1.1";
     public final static long SERIAL_VERSION = 3L;
     public final static boolean SHOW_NOTES = false;
         
@@ -138,6 +138,7 @@ public class MARTiEngine {
             }
             
             options.getReadClassifier().initialise();
+            options.getResults().initialiseGenomeSpread();
             if (options.continueFromPrevious()) {
                 options.getProgressReport().readProgressFile();
             }
