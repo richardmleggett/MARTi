@@ -12,41 +12,163 @@ come from something else: a conserved region such as an rRNA operon, a mobile el
 or contamination in the reference database. A taxon with a low genome spread should be treated as a possible
 misclassification until checked.
 
-How it is measured
-------------------
+How the spread ratio is calculated
+----------------------------------
 
-For each taxon at species level or below, MARTi picks a representative genome: the one with most of the taxon's
-reads. The genome's contigs are lined up end to end and split into equal bins (1000 by default). Each read adds one to
-the bin holding the midpoint of its best alignment to that taxon.
+Genome spread is calculated by the MARTi engine as each chunk of reads is classified, using the positions of the
+reads' BLAST alignments on the reference sequences. It is worked out separately for each barcode, and for every taxon
+at species level or below.
 
-With *n* reads and *N* bins, the number of bins expected to have reads if the reads had landed at random is
+Step 1: choose the reads
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Only reads that the LCA step assigns to a species, or to a taxon below a species (such as a strain), are used. Reads
+assigned to a genus or higher can't be tied to one genome, so they are left out. Each read counts for the taxon it
+was assigned to and for every taxon above it up to and including the species, in the same way as the summed read
+counts. A read assigned to *Escherichia coli* K-12 therefore counts towards both *E. coli* K-12 and *E. coli*.
+
+Step 2: place each read on a genome
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A read's BLAST hits are considered if the hit's taxon is the read's assigned taxon (or a taxon below it) and the
+reference sequence hit is in the genome reference table (see `Genome reference tables`_). From those hits, MARTi
+uses:
+
+* the best-scoring hit on the species' **leading genome**, if there is one. The leading genome is the genome the
+  species' reads are currently measured on (see step 6), kept up to date as reads arrive;
+* otherwise, the best-scoring hit.
+
+With databases holding many strains of a species, such as nt, a read typically hits several strain genomes almost
+equally well. Preferring the leading genome puts most of a species' reads on one genome rather than splitting them
+between many, so the ratio is based on more reads. The read is still placed where it actually aligns on that genome,
+so reads that only match conserved regions still show up as clustered.
+
+The read's position is the **midpoint of the alignment** on the reference sequence (alignments on the reverse strand
+are handled the same way). The alignment's length on the reference is also recorded, for step 5.
+
+Step 3: line the genome up end to end
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A genome is usually made of several sequences: a chromosome and plasmids, several chromosomes, or the contigs of a
+draft assembly. Which sequences belong to which genome comes from the genome reference table: they are grouped by
+assembly where the table knows the assembly, by strain taxon ID where the table allows it, and otherwise each sequence
+is a genome on its own (as in nt).
+
+The genome's sequences are placed end to end, in the order they appear in the table, to give one coordinate running
+from 0 to the genome length *L*. A read's midpoint on a sequence is converted to this coordinate by adding the lengths
+of the sequences before it. The order makes no difference to the result.
+
+Some sequences are left out:
+
+* Sequences shorter than 2 kb (``GenomeSpreadMinContigLength``) are left out of genomes of 100 kb or more, because long
+  reads can't align to them properly. Genomes under 100 kb, such as segmented viruses, keep all their sequences.
+* Mitochondrial and plastid sequences are never part of a nuclear genome; they form genomes of their own (see
+  `Organelles`_).
+* Genomes shorter than 1 kb (``GenomeSpreadMinReferenceLength``) are ignored.
+
+Step 4: count reads in bins
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The genome is split into *N* equal bins. *N* is 1000 (``GenomeSpreadBins``), or fewer for small genomes so that no
+bin is shorter than 100 bp (``GenomeSpreadMinBinWidth``): a 16.5 kb mitochondrial genome gets 165 bins. A read at
+position *p* goes into bin ⌊ *p* × *N* / *L* ⌋, and MARTi counts the reads in each bin.
+
+The number of bins with at least one read is *B*\ :sub:`obs`.
+
+Step 5: work out how many bins should have reads
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+If *n* reads had landed at random positions across *N* bins, the expected number of bins with at least one read
+would be
 
    *N* × (1 − (1 − 1/*N*)\ :sup:`n`)
 
-and the **spread ratio** is the number of bins that actually have reads divided by that expected number. About 1 means
-the reads are spread as expected; below about 0.5 means they are clustered.
+This is the standard result for placing *n* items at random into *N* equal boxes. With few reads, almost every read
+should land in a bin of its own; as reads accumulate, more of them share bins, and the expected number levels off
+at *N*.
 
-An alignment's midpoint can't fall within half an alignment length of either end of a sequence, so with long reads
-the bins near the ends fill less often. The expected number is therefore worked out over the part of each sequence a
-midpoint can reach (its length minus the mean aligned length). This matters for small genomes such as viruses and
-mitochondria and makes almost no difference for bacterial ones. When the alignments cover more than half of a genome,
-midpoints can't show whether reads are spread out, so no ratio is given and the GUI shows *n/a*. Because the ratio compares against what
-*n* reads should achieve, it works with the low read counts typical of real-time analysis, where only a tiny
-fraction of a genome is covered either way. Below 10 reads (``GenomeSpreadMinReads``) no ratio is reported.
+One correction is needed for long reads. An alignment's midpoint can't fall within half an alignment length of either
+end of a sequence, so the bins at the ends of each sequence fill less often than the others. MARTi therefore uses the
+number of bins a midpoint can actually reach, *N*\ :sub:`eff`, in place of *N*:
 
-Things to bear in mind:
+   *N*\ :sub:`eff` = *N* × Σ max( *L*\ :sub:`c` − *ā*, *L* / *N* ) / *L*
 
-* Reads whose LCA is above species level are not used. A read is counted for its assigned taxon and each taxon above it
-  up to the species.
-* A read is placed using one of its hits to the assigned taxon or a taxon below it. If one of those hits is on the
-  species' leading genome (the one its reads are currently measured on), that hit is used; otherwise the best-scoring
-  hit. With databases holding many strains of a species, such as nt, a read typically hits several strain genomes
-  almost equally well. Preferring the leading genome puts most of the species' reads on one genome rather than
-  splitting them between many, so the ratio is based on more reads. The read is still placed where it actually aligns,
-  so reads that only match conserved regions still show up as clustered.
+where the sum is over the genome's sequences, *L*\ :sub:`c` is a sequence's length and *ā* is the mean length of
+the reads' alignments on the genome. Each sequence keeps at least one bin's length. The expected number of filled
+bins is then
+
+   *B*\ :sub:`exp` = *N*\ :sub:`eff` × (1 − (1 − 1/*N*\ :sub:`eff`)\ :sup:`n`)
+
+For a bacterial genome the correction is tiny (well under 1%); for a small genome such as a virus or a mitochondrion
+it matters.
+
+Step 6: the spread ratio
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+   **spread ratio** = *B*\ :sub:`obs` / *B*\ :sub:`exp`
+
+* **About 1**: the reads are spread across the genome as expected for an organism that is really there. Values a
+  little above 1 happen by chance.
+* **0.5 to 0.75**: the reads are somewhat clustered.
+* **Below 0.5**: the reads are concentrated in a few regions, a sign of misclassification.
+
+The GUI colours the ratio green (0.75 or more), amber (0.5 to 0.75) or red (below 0.5). These boundaries are a guide,
+not a statistical test.
+
+A taxon's reads may land on several genomes (for example different strains in nt, or a nuclear and a mitochondrial
+genome). The ratio reported for the taxon is the one for its **representative genome**, chosen in this order:
+
+#. a nuclear (non-organelle) genome with at least 10 reads, the one with the most reads;
+#. otherwise, the genome with the most reads, which may be an organelle genome;
+#. ties go to the longer genome.
+
+The other genomes hit are listed with their read counts.
+
+No ratio is reported when:
+
+* the representative genome has fewer than 10 reads (``GenomeSpreadMinReads``), because a handful of reads can't show a
+  pattern. The table shows the read count instead (for example *n=4*);
+* the mean alignment covers more than half of the genome. Midpoints of such long alignments all fall near the middle
+  of the genome whatever the reads' origin, so they say nothing about spread. The table shows *n/a*.
+
+Worked examples
+^^^^^^^^^^^^^^^
+
+Both come from a test run with 1 kb alignments.
+
+**Reads spread out.** 100 reads on an *E. coli* genome made of a 4.6 Mb chromosome and a 100 kb plasmid
+(*L* = 4.7 Mb, *N* = 1000 bins).
+
+* *N*\ :sub:`eff` = 1000 × ((4,600,000 − 1,000) + (100,000 − 1,000)) / 4,700,000 = 999.57
+* *B*\ :sub:`exp` = 999.57 × (1 − (1 − 1/999.57)\ :sup:`100`) = 95.2
+* 94 bins had reads, so the spread ratio is 94 / 95.2 = **0.99**.
+
+**Reads clustered.** 60 reads on a 5.3 Mb *Klebsiella pneumoniae* genome, all from two 3 kb regions.
+
+* *B*\ :sub:`exp` = 58.3 (with this few reads in 1000 bins, nearly every read should have a bin of its own)
+* Only 3 bins had reads, so the spread ratio is 3 / 58.3 = **0.05**.
+
+Why this measure
+^^^^^^^^^^^^^^^^
+
+The obvious alternative, the percentage of the genome covered by reads, doesn't work well for real-time metagenomics.
+With a few dozen reads on a 5 Mb genome, coverage is a fraction of a percent whether the reads are genuine or not, so
+it can't tell the two apart. The spread ratio compares what the reads did with what the same number of reads should
+do, so it is meaningful from about 10 reads upwards, it updates as each chunk arrives, and it doesn't depend on genome
+size. It also needs very little memory: a read count per bin for each genome hit.
+
+Things to bear in mind
+^^^^^^^^^^^^^^^^^^^^^^
+
 * A plasmid or phage at high copy number attracts extra reads and can lower the ratio of an organism that is really
-  present. For genomes with more than one contig, the share of reads on the largest contig (usually the chromosome)
-  is reported to help spot this.
+  present. For genomes with more than one sequence, the share of reads on the largest sequence (usually the
+  chromosome) and that sequence's share of the genome length are reported, to help spot this.
+* A low ratio suggests misclassification but doesn't prove it. A genuine organism whose closest database genome is
+  only distantly related may also give clustered hits.
+* Genome spread is only available for BLAST classification with a genome reference table. Kraken2 and Centrifuge do
+  not report where on a genome a read matched, and DIAMOND searches protein databases.
+* With nt, each sequence is a genome of its own and many strains of a species are present, so genome spread is most
+  informative with genome databases such as RefSeq.
 
 Organelles
 ----------
@@ -64,8 +186,6 @@ organism look clustered. Organelle genomes are therefore kept apart, as genomes 
 
 The build script recognises organelles from NCBI assembly reports (the molecule location, e.g. *Mitochondrion*,
 *Chloroplast*) and from sequence titles in BLAST databases and FASTA files.
-* Genome spread is only available for BLAST classification with a genome reference table. Kraken2 and Centrifuge do
-  not report where on a genome a read matched, and DIAMOND searches protein databases.
 
 Genome reference tables
 -----------------------
