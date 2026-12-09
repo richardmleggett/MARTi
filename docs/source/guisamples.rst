@@ -65,8 +65,9 @@ table, for analysis in other software. Select samples in the table first, then c
 * *Include unclassified* - add a row for unclassified reads.
 * *Columns* - every row includes the sample ID, run ID and barcode. Add any of the taxon name, NCBI ID, rank and rank
   number; the direct read count (reads assigned exactly to the taxon), the summed read count (including its
-  descendants), and the mean and mean maximum BLAST identity; and lineage columns with the IDs or names of each
-  taxon's ancestors.
+  descendants), and the mean and mean maximum BLAST identity; the genome spread ratio, the reads it is based on and
+  the reference genome used (see :ref:`genomespread`; "-" where there is none); and lineage columns with the IDs or
+  names of each taxon's ancestors.
 * *Field separator* - comma (CSV), tab (TSV), colon or semicolon.
 
 Then click *Export selected samples*.

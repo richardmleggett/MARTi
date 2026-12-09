@@ -37,6 +37,11 @@ Taxonomy tab
 * *Taxa Table* - the taxa at the selected rank and cutoff, with their NCBI taxon ID, rank, read count (reads assigned
   to the taxon itself), summed count (including all its descendants) and percentage of analysed reads. *Export*
   saves the table as CSV.
+
+  When genome spread is calculated (a development feature; see :ref:`genomespread`), the table also has a *Genome
+  spread* column for species and strains: how evenly the taxon's reads are spread across its genome, coloured green,
+  amber or red, or the read count when there are too few reads. Click a row to show a coverage strip below the table,
+  with where the reads landed on the genome and a summary. At genus level and above the column shows "-".
 * *Donut* - the composition of classified reads, showing the top *N* taxa, with options to show unclassified reads and
   higher taxa.
 * *Tree* - the taxonomic tree, with node sizes scaled by read count (linear, square root or log scale). Choose curved

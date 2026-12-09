@@ -28,6 +28,21 @@ If you want to make a custom BLAST database from FASTA files, you can use the ma
 
 ``makeblastdb -in zymo_mock.fasta -parse_seqids -blastdb_version 5 -title "Zymo mock" -dbtype nucl -taxid_map taxid_map.txt``
 
+Keep the ``-parse_seqids`` option: without it BLAST reports internal IDs (such as ``gnl|BL_ORD_ID|1234``) instead of
+your sequence identifiers, and :ref:`genome spread <genomespread>` can't match hits to genomes.
+
+Genome reference tables
+-----------------------
+
+To calculate :ref:`genome spread <genomespread>`, the database used for classification needs a genome reference table,
+built once with ``scripts/build_genome_table.py`` and given as ``GenomeTable`` in the BLAST process. For a database
+built from one FASTA file holding several genomes, build it from the BLAST database, grouping sequences by taxon ID::
+
+    build_genome_table.py --blastdb /path/to/zymo_mock --taxid-grouping yes --min-length 0 --output zymo_mock.genometable
+
+See :ref:`genomespread` for the other ways to build a table (from NCBI assembly reports, from FASTA files with one
+genome each, and for nt).
+
 CARD
 ----
 

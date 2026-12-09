@@ -238,6 +238,8 @@ which was chosen and how long opening the table took (``Timing:`` lines).
 Reading on demand needs an uncompressed table built by the current ``build_genome_table.py``. A gzipped table is
 always loaded into memory, with a warning if it is large.
 
+.. _genomespread-where:
+
 Where to see it
 ---------------
 
@@ -259,5 +261,75 @@ Where to see it
   known to be chromosomes are described as chromosomes, others as sequences, with plasmids and organelles marked.
 * The sample export on the Samples page can include the spread ratio, read count and reference genome.
 * ``tree_ms*.json`` has a ``genomeSpread`` object on each taxon with data, and ``genome_spread.json`` in the sample
-  folder has the per-bin read counts.
+  folder has the per-bin read counts (see `Output fields`_).
 * The MCP ``unusual_features`` tool lists taxa with low genome spread and marks elevated or new taxa that contain one.
+* If genome spread doesn't appear, see :ref:`genomespread-problems`.
+
+.. _genomespread-output:
+
+Output fields
+-------------
+
+``genomeSpread`` in ``tree_ms*.json``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Taxa at species level or below with at least one read placed on a genome have a ``genomeSpread`` object. Its values
+are the same in every ``tree_ms*.json`` file, since genome spread doesn't depend on the minimum abundance cutoff.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
+
+   * - Field
+     - Meaning
+   * - ``genome``
+     - The representative genome: an assembly accession, a taxon ID, or a single sequence's accession. Organelle
+       genomes end in ``:MT`` or ``:PT``.
+   * - ``grouping``
+     - How the genome's sequences were grouped: ``assembly``, ``taxid`` or ``contig`` (a single sequence).
+   * - ``organelle``
+     - Only for an organelle genome: ``mitochondrion`` or ``plastid``.
+   * - ``sequenceType``
+     - ``chromosome`` when every sequence of the genome is known to be a chromosome.
+   * - ``refLength``
+     - Genome length used (*L*), leaving out any short sequences.
+   * - ``nContigs``, ``contigsHit``
+     - Number of sequences in the genome, and how many of them have reads.
+   * - ``reads``
+     - Reads placed on the genome (*n*).
+   * - ``bins``
+     - Number of bins (*N*).
+   * - ``binsOccupied``, ``binsExpected``
+     - Bins with reads (*B*\ :sub:`obs`) and the number expected if the reads were spread at random
+       (*B*\ :sub:`exp`).
+   * - ``meanAlignedLength``
+     - Mean alignment length on the reference (*ā*), used for the edge correction.
+   * - ``spreadRatio``
+     - *B*\ :sub:`obs` / *B*\ :sub:`exp`. Left out when there are fewer than ``GenomeSpreadMinReads`` reads.
+   * - ``informative``
+     - Only present, as ``false``, when the mean alignment covers more than half of the genome; there is then no
+       ``spreadRatio``.
+   * - ``nGenomes``
+     - Number of genomes the taxon's reads were placed on.
+   * - ``largestContigReadShare``, ``largestContigLengthShare``
+     - For genomes of more than one sequence: the largest sequence's share of the reads and of the genome length.
+
+``genome_spread.json``
+^^^^^^^^^^^^^^^^^^^^^^
+
+Written to the sample's folder after every chunk, for the GUI's coverage strip. It holds every taxon with at least
+``GenomeSpreadMinReads`` reads on its representative genome:
+
+* ``meta``: the MARTi version, when the file was written, the genome reference table used, and three read counts:
+  ``readsPlaced`` (species-level reads placed on a genome), ``readsNotPlaced`` (species-level reads none of whose hits
+  were in the table) and ``readsPlacedOnLeadingGenome`` (reads placed on their species' leading genome rather than on
+  a better-scoring hit to another genome). A high ``readsNotPlaced`` usually means the table doesn't match the BLAST
+  database.
+* ``maxBins`` and ``minReads``: the settings used.
+* ``taxa``: keyed by NCBI taxon ID. Each entry has the taxon's ``name``, all the fields above, and:
+
+  * ``contigs``: each sequence's accession (``id``), the bin it starts at (``startBin``), ``length``, ``reads``,
+    whether it is the ``largest``, and its ``type`` (chromosome, plasmid, mitochondrion, plastid) and short ``name``
+    where known. Up to 200 sequences are listed; ``contigsNotShown`` says how many more there are.
+  * ``counts``: ``[bin, reads]`` pairs for the bins with reads.
+  * ``otherGenomes``: up to five other genomes the taxon's reads were placed on, with their read counts.

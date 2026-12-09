@@ -1,6 +1,26 @@
 Change history
 ==============
 
+Version 1.1.1 (in development)
+------------------------------
+
+MARTi Engine:
+
+* Genome spread (development feature): how evenly the reads assigned to each species are spread across its genome,
+  to help spot misclassifications. Needs a genome reference table for the classifying BLAST database, built with the
+  new ``scripts/build_genome_table.py``. New ``GenomeTable`` BLAST process option and ``GenomeSpread...`` settings.
+  Results in the tree files and a new ``genome_spread.json``. See :ref:`genomespread`.
+* Corrected the check on the number of fields in BLAST output lines.
+
+MARTi GUI:
+
+* Genome spread column in the Dashboard taxa table, and a coverage strip showing where a taxon's reads landed on its
+  genome. Genome spread columns in the Samples page export.
+
+marti-llm:
+
+* ``unusual_features`` lists taxa with low genome spread.
+
 Version 1.0.0 (22 Oct 2026)
 ---------------------------
 

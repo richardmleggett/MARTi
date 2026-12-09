@@ -74,3 +74,7 @@ Things to know
   run, or groups you name in the conversation.
 * Taxonomic assignments are evidence of sequence similarity, not proof that an organism is present or viable; the
   assistant is instructed to treat low read counts as presumptive.
+* When a run has :ref:`genome spread <genomespread>` results, the ``unusual_features`` tool also lists taxa whose reads
+  are clustered in a few regions of their genome (spread ratio below 0.5, with at least 10 reads), and marks elevated
+  or newly appearing taxa that contain one as likely false positives to check. Genome spread is a development
+  feature, so treat these flags with caution too.
