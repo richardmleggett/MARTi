@@ -60,7 +60,7 @@ function compareTaxonDiscoveryShowTooltip(points, pair, event) {
     if (index) content.append('hr').attr('class', 'toolTipLine');
     content.append('div').style('font-weight', 'bold').style('font-size', '0.9rem')
       .text(point.name + (index === 0 && points.length > 1 ? ' (hovered)' : ''));
-    content.append('div').append('small').attr('class', 'text-gray-800').text('Run: ' + point.sample.runId);
+    content.append('div').append('small').attr('class', 'text-gray-800').text('Run: ' + compareResultRunLabel(point.sample.runId, point.sample.name));
     if (point.metadata && typeof compareSampleMetadataGroup === 'function') {
       var date = compareSampleMetadataGroup(point.metadata, 'date');
       var location = compareSampleMetadataGroup(point.metadata, 'location');
@@ -232,7 +232,7 @@ function renderCompareTaxonDiscoveryScatter(result, pair, holder) {
   var mode = $('#compareTaxonDiscoveryScatterColour').val() || 'date';
   var points = result.samples.map(function(sample, index) {
     var metadata = typeof compareOrdinationMetadata === 'function' ? compareOrdinationMetadata(sample) : null;
-    var group = mode === 'run' ? sample.runId :
+    var group = mode === 'run' ? compareResultRunLabel(sample.runId, sample.name) :
       metadata && typeof compareSampleMetadataGroup === 'function' ? compareSampleMetadataGroup(metadata, mode) : '';
     if (!group) group = mode === 'location' ? 'No location' : mode === 'date' ? 'No sampling date' : 'No run';
     return { sample: sample, index: index, group: group, metadata: metadata, name: typeof compareOrdinationDisplayName === 'function'

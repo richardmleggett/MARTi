@@ -101,7 +101,7 @@ function compareDendrogramShowTooltip(sample, showGroups, event) {
   content.append('div').style('font-weight', 'bold').style('font-size', '0.9rem')
     .text(compareOrdinationDisplayName(sample));
   content.append('div').append('small').attr('class', 'text-gray-800')
-    .text('Run: ' + sample.runId);
+    .text('Run: ' + compareResultRunLabel(sample.runId, sample.name));
   if (showGroups) {
     content.append('div').append('small').attr('class', 'text-gray-800')
       .text('Group: ' + (compareSampleGroupValue(sample.runId, sample.name) || 'Ungrouped'));
@@ -166,7 +166,7 @@ function renderCompareDendrogram() {
         class: 'compareDendrogramPoint', cx: x(0), cy: node.y, r: 5.5,
         fill: colours[groupName(node)], stroke: '#333', 'stroke-width': 0.8,
         tabindex: 0, role: 'img',
-        'aria-label': name + ', run ' + node.runId + (showGroups ? ', group ' + groupName(node) : '')
+        'aria-label': name + ', run ' + compareResultRunLabel(node.runId, node.name) + (showGroups ? ', group ' + groupName(node) : '')
       }, svg);
       circle.addEventListener('mouseenter', function (event) {
         compareDendrogramShowTooltip(node, showGroups, event);
@@ -185,9 +185,9 @@ function renderCompareDendrogram() {
       circle.addEventListener('blur', compareDendrogramHideTooltip);
       var text = compareOrdinationSvgElement('text', {
         x: x(0) + 14, y: node.y + 4, fill: '#3a3b45', 'font-size': 12,
-        'aria-label': name + ', run ' + node.runId
+        'aria-label': name + ', run ' + compareResultRunLabel(node.runId, node.name)
       }, svg, label);
-      compareOrdinationSvgElement('title', {}, text, name + ' · Run: ' + node.runId);
+      compareOrdinationSvgElement('title', {}, text, name + ' · Run: ' + compareResultRunLabel(node.runId, node.name));
       pointElements.push({ group: groupName(node), circle: circle, label: text });
       return;
     }

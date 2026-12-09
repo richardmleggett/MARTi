@@ -91,6 +91,43 @@ directory, or the file given with ``--options``). Command-line options take prec
 
 Each entry is one line of the form ``Name:value``.
 
+Projects
+--------
+
+In regular mode, use **Create project** on the Projects page to choose loaded samples. MARTi saves the project in
+``projects.json`` in the first output folder specified at startup, or in ``~/.marti`` when no output folder was specified.
+The selected result folders are stored under ``results``. These paths are relative to the project file and select
+individual results even when runs or samples share a name. Restricted mode blocks project creation.
+
+Use **Manage** to change a project's name or description. For projects defined by a list of result folders,
+you can also change the selected samples. Manage keeps existing directory, run, and sample rules in place.
+Removing a project removes its definition from ``projects.json`` and clears its default setting, if present.
+MARTi keeps the result files in place. Restart the GUI to stop watchers that belonged only to a removed project.
+
+A project in ``projects.json`` can list additional MARTi output folders in ``watchDirectories``. Relative paths
+are resolved from the folder containing ``projects.json``. The ``directories``, ``runs`` and ``samples`` selectors
+still determine which results belong to each project. Several projects can share a watched folder.
+
+MARTi reads project definitions from the folders supplied in ``--marti`` or ``MARTiSampleDirectory``, or from its
+user settings folder when no output folder was specified. To load project definitions from an additional output
+folder, include it in ``--marti`` or ``MARTiSampleDirectory``. Restart the GUI after editing a project's ``watchDirectories``.
+
+Watched folders
+---------------
+
+You can start ``marti_gui`` without specifying an output folder. On the Projects page, open **Watched folders**
+and use **Browse…** to navigate to an output folder on the machine running MARTi, then click **Watch this folder**.
+You can also paste a full path. MARTi starts watching for results
+immediately and remembers the folder for the next regular-mode launch under the same server account.
+The saved list is in ``~/.marti/watched_folders.json``.
+
+Use **Stop watching** to remove folders added through the GUI. The results stay on disk and remain available if
+another watch still covers them. Projects stay saved and the Projects table counts their currently loaded samples.
+If a project has no loaded samples, use **Browse for results** on the Samples page to watch its output folder again.
+Folders configured at startup or by a project can also be viewed in the panel.
+Restricted mode uses the folders configured at startup and by the loaded projects. It does not load the list saved
+through the GUI or allow folder management.
+
 .. _restrictedmode:
 
 Restricted mode

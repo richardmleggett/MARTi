@@ -30,13 +30,18 @@ function compareOrdinationMetadata(sample) {
 
 function compareOrdinationDisplayName(sample) {
   var metadata = compareOrdinationMetadata(sample);
-  return metadata ? compareSampleDisplayName(metadata.pathRun, metadata.pathName, metadata.id) : sample.name;
+  return metadata ? compareSampleDisplayNameById(metadata.pathRun, metadata.pathName) : sample.name;
+}
+
+function compareResultRunLabel(runId, name) {
+  var metadata = compareOrdinationMetadata({ runId: runId, name: name });
+  return metadata && metadata.displayRunId || runId;
 }
 
 function compareOrdinationGroup(sample) {
   var mode = $('#compareOrdinationColourBy').val();
   if (mode === 'none') return 'All samples';
-  if (mode === 'run') return String(sample.runId);
+  if (mode === 'run') return compareResultRunLabel(sample.runId, sample.name);
   if (mode === 'manual') return compareSampleGroupValue(sample.runId, sample.name) || 'Ungrouped';
   var metadata = compareOrdinationMetadata(sample);
   // Same site as 'Set groups from metadata': locationName, else location, else sampleLocation.
@@ -191,7 +196,7 @@ function compareOrdinationShowTooltip(samples, event) {
     content.append('div').style('font-weight', 'bold').style('font-size', '0.9rem')
       .text(compareOrdinationDisplayName(sample) + (index === 0 && samples.length > 1 ? ' (hovered)' : ''));
     content.append('div').append('small').attr('class', 'text-gray-800')
-      .text('Run: ' + sample.runId);
+      .text('Run: ' + compareResultRunLabel(sample.runId, sample.name));
     if (showGroups) {
       content.append('div').append('small').attr('class', 'text-gray-800')
         .text('Group: ' + (compareSampleGroupValue(sample.runId, sample.name) || 'Ungrouped'));
@@ -364,7 +369,7 @@ function renderCompareOrdination3d(holder, result, groups, colours, width) {
     var circle = compareOrdinationSvgElement('circle', { class: 'compareOrdinationPoint',
       cx: position.x, cy: position.y, r: 7, fill: colours[compareOrdinationGroup(point)],
       stroke: '#333', 'stroke-width': 0.8, tabindex: 0,
-      'aria-label': compareOrdinationDisplayName(point) + ' (' + point.runId + ')' }, svg);
+      'aria-label': compareOrdinationDisplayName(point) + ' (' + compareResultRunLabel(point.runId, point.name) + ')' }, svg);
     var nearby = [point].concat(projected.filter(function (other) {
       return other.point !== point && Math.hypot(other.position.x - position.x,
         other.position.y - position.y) <= 6;
@@ -448,7 +453,7 @@ function renderCompareOrdination() {
   compareOrdinationSvgElement('line', { x1: left, y1: top, x2: left, y2: top + plotHeight, stroke: '#858796' }, svg);
   var pointElements = [];
   result.points.forEach(function (point) {
-    var circle = compareOrdinationSvgElement('circle', { class: 'compareOrdinationPoint', cx: xscale(point.x), cy: yscale(point.y), r: 7, fill: colours[compareOrdinationGroup(point)], stroke: '#333', 'stroke-width': 0.8, tabindex: 0, 'aria-label': compareOrdinationDisplayName(point) + ' (' + point.runId + ')' }, svg);
+    var circle = compareOrdinationSvgElement('circle', { class: 'compareOrdinationPoint', cx: xscale(point.x), cy: yscale(point.y), r: 7, fill: colours[compareOrdinationGroup(point)], stroke: '#333', 'stroke-width': 0.8, tabindex: 0, 'aria-label': compareOrdinationDisplayName(point) + ' (' + compareResultRunLabel(point.runId, point.name) + ')' }, svg);
     var nearby = [point].concat(result.points.filter(function (other) {
       return other !== point && Math.hypot(xscale(other.x) - xscale(point.x), yscale(other.y) - yscale(point.y)) <= 6;
     }));
@@ -522,7 +527,7 @@ function compareOrdinationExportCoordinates() {
   if (!result) return;
   var rows = [['Run ID', 'Sample ID', 'Sample path', 'Group', 'PC1', 'PC2', 'PC3', 'PC1 variance %', 'PC2 variance %', 'PC3 variance %', 'Retained taxa', 'Coverage %', 'Method', 'Rank', 'LCA %', 'Minimum prevalence', 'Pseudocount', 'Lingoes constant']];
   result.points.forEach(function (point) {
-    rows.push([point.runId, compareOrdinationDisplayName(point), point.name, compareOrdinationGroup(point), point.x, point.y, point.z, result.axisPercent[0], result.axisPercent[1], result.axisPercent[2], result.featureCount, point.coveragePercent, result.method, taxonomicLevelDictRev[result.rank], lcaAbundanceCompare, result.minimumPrevalence, result.pseudocount, result.lingoesConstant]);
+    rows.push([compareResultRunLabel(point.runId, point.name), compareOrdinationDisplayName(point), point.name, compareOrdinationGroup(point), point.x, point.y, point.z, result.axisPercent[0], result.axisPercent[1], result.axisPercent[2], result.featureCount, point.coveragePercent, result.method, taxonomicLevelDictRev[result.rank], lcaAbundanceCompare, result.minimumPrevalence, result.pseudocount, result.lingoesConstant]);
   });
   compareOrdinationSaveCsv(rows, 'coordinates.csv');
 }
@@ -530,7 +535,7 @@ function compareOrdinationExportCoordinates() {
 function compareOrdinationExportDistances() {
   var result = compareOrdinationResult;
   if (!result) return;
-  var names = result.points.map(function (point) { return point.runId + ' / ' + compareOrdinationDisplayName(point) + ' (' + point.name + ')'; });
+  var names = result.points.map(function (point) { return compareResultRunLabel(point.runId, point.name) + ' / ' + compareOrdinationDisplayName(point) + ' (' + point.name + ')'; });
   var rows = [[''].concat(names)];
   result.distances.forEach(function (row, i) { rows.push([names[i]].concat(row)); });
   compareOrdinationSaveCsv(rows, 'distances.csv');

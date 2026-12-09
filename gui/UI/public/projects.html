@@ -1,0 +1,116 @@
+<section class="card shadow mb-4" aria-labelledby="martiProjectsGuideHeading">
+  <div class="card-body text-center text-primary">
+    <div class="row">
+      <div class="col border-right">
+        <div class="marti-logo-full mb-4" aria-hidden="true"></div>
+        <p class="card-text">For installation and usage instructions, see <a class="visibleUrl" href="https://marti.readthedocs.io/" target="_blank" rel="noopener">Documentation</a></p>
+      </div>
+      <div class="col border-right mt-3">
+        <h2 id="martiProjectsGuideHeading" class="card-text h5 mb-3 font-weight-bold">Browse project samples</h2>
+        <p class="card-text mb-1">Open a project to see its samples. Use the Project dropdown on the Samples page to switch between projects.</p>
+        <p class="card-text mb-0">Samples you select stay in your comparison when you switch projects so you can compare results across projects.</p>
+      </div>
+      <div class="col mt-3">
+        <h2 class="card-text h5 mb-3 font-weight-bold">Watched folders</h2>
+        <p class="card-text mb-1">MARTi checks watched output folders for new and updated sample results.</p>
+        <p id="martiWatchedFoldersGuide" class="card-text mb-0" hidden>Use <strong>Watched folders</strong> below to add an output folder or stop watching one you added.</p>
+        <p id="martiWatchedFoldersRestrictedGuide" class="card-text mb-0" hidden>Your MARTi administrator manages which folders are watched.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="card shadow mb-4" aria-labelledby="martiProjectsHeading">
+  <div class="card-header d-flex align-items-center justify-content-between flex-wrap">
+    <h2 id="martiProjectsHeading" class="h6 mb-0 font-weight-bold text-primary">Projects</h2>
+    <div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="martiShowWatchedFolders" data-open-watched-folders hidden>Watched folders</button>
+      <button type="button" class="btn btn-sm btn-outline-primary ml-1" data-create-project hidden>Create project</button>
+    </div>
+  </div>
+  <div class="card-body">
+    <div id="martiProjectsEmpty" hidden>
+      <h3 id="martiProjectsEmptyTitle" class="h6 font-weight-bold"></h3>
+      <p id="martiProjectsEmptyText"></p>
+      <button type="button" class="btn btn-sm btn-primary" data-create-project hidden>Create project</button>
+    </div>
+    <div id="martiProjectsResults">
+      <label for="martiProjectSearch" class="sr-only">Search projects</label>
+      <input id="martiProjectSearch" class="form-control form-control-sm mb-3" type="search" placeholder="Search projects…">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover table-bordered mb-0">
+          <thead><tr><th scope="col">Project</th><th scope="col">Description</th><th scope="col">Loaded samples</th><th scope="col">Latest analysis</th><th scope="col" style="width: 1%"><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody id="martiProjectRows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="martiProjectStatus" class="small text-muted" role="status"></div>
+  </div>
+</section>
+
+<div class="modal" id="martiCreateProjectModal" tabindex="-1" role="dialog" aria-labelledby="martiCreateProjectHeading" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+    <form class="modal-content" id="martiCreateProjectForm">
+      <div class="modal-header">
+        <h2 id="martiCreateProjectHeading" class="modal-title h5">Create project</h2>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body">
+        <div id="martiProjectEditFields">
+        <div class="form-group">
+          <label for="martiNewProjectName">Project name</label>
+          <input type="text" class="form-control form-control-sm" id="martiNewProjectName" maxlength="100" autocomplete="off" required>
+        </div>
+        <div class="form-group">
+          <label for="martiNewProjectDescription">Description (optional)</label>
+          <textarea class="form-control form-control-sm" id="martiNewProjectDescription" rows="2" maxlength="500"></textarea>
+        </div>
+        <p id="martiProjectRulesNote" class="small text-muted" hidden>This project uses membership rules from projects.json. Its name and description can be edited here.</p>
+        <div id="martiProjectMembership">
+        <label for="martiNewProjectSearch">Choose samples</label>
+        <div class="sampleSearchFieldWrap mb-1">
+          <div class="sampleSearchField">
+            <i class="fa fa-search text-muted" aria-hidden="true"></i>
+            <div id="martiNewProjectTokens" class="sampleSearchTokens"></div>
+            <input id="martiNewProjectSearch" type="text" autocomplete="off" placeholder="Search loaded samples…"
+              aria-describedby="martiNewProjectSearchHint" role="combobox" aria-autocomplete="list" aria-controls="martiNewProjectSuggestions" aria-expanded="false">
+            <button id="martiNewProjectSearchClear" class="sampleSearchClear" type="button" aria-label="Clear all sample filters" hidden>&times;</button>
+          </div>
+          <div id="martiNewProjectSuggestions" class="list-group sampleTaxonSuggestions" role="listbox" hidden></div>
+        </div>
+        <p id="martiNewProjectSearchHint" class="sampleSearchHint text-muted mb-2">Press Enter to add a token. Try <code>run:</code>, <code>barcode:1</code>, or <code>taxon:2</code>.</p>
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+          <div id="martiNewProjectCount" class="small" aria-live="polite">0 samples selected</div>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="martiSelectShownProjectSamples" disabled>Select all shown</button>
+        </div>
+        <p id="martiProjectUnavailableSamples" class="small text-muted mb-2" hidden></p>
+        <div class="table-responsive" id="martiNewProjectSampleList">
+          <table class="table table-sm table-bordered mb-0">
+            <thead><tr>
+              <th scope="col"><button type="button" class="sampleTableSort" data-project-sample-sort="label">Sample</button></th>
+              <th scope="col"><button type="button" class="sampleTableSort" data-project-sample-sort="run">Run</button></th>
+              <th scope="col"><button type="button" class="sampleTableSort" data-project-sample-sort="barcode">Barcode</button></th>
+              <th scope="col" aria-sort="descending"><button type="button" class="sampleTableSort" data-project-sample-sort="analysisDate">Analysis date</button></th>
+              <th scope="col"><button type="button" class="sampleTableSort" data-project-sample-sort="folder">Result folder</button></th>
+            </tr></thead>
+            <tbody id="martiNewProjectSamples"></tbody>
+          </table>
+        </div>
+        </div>
+        </div>
+        <div id="martiProjectRemoveConfirm" hidden>
+          <p>Are you sure you want to remove <strong id="martiProjectRemoveName"></strong>?</p>
+          <p class="mb-0">The sample results will stay on disk and remain available to any other projects that include them.</p>
+        </div>
+        <div class="small mt-2" id="martiNewProjectStatus" role="status"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-outline-danger mr-auto" id="martiShowRemoveProject" hidden>Remove project</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="martiCancelRemoveProject" hidden>Back</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-sm btn-primary" id="martiSaveProject" disabled>Save project</button>
+        <button type="button" class="btn btn-sm btn-danger" id="martiRemoveProject" hidden>Remove project</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -153,8 +153,12 @@
 
 
             <div class="card shadow mb-4" id="sampleSelectorCard">
-              <div class="card-header d-flex flex-row align-items-center justify-content-between">
-                <h6 class="m-0 font-weight-bold text-primary">Sample selector</h6>
+              <div class="card-header d-flex flex-wrap align-items-center justify-content-between py-2">
+                <h6 class="my-1 mr-3 font-weight-bold text-primary">Sample selector</h6>
+                <div id="sampleProjectControl" class="d-flex align-items-center my-1 mw-100" hidden>
+                  <label for="sampleProjectPicker" class="small mr-2 mb-0">Project</label>
+                  <select id="sampleProjectPicker" class="custom-select custom-select-sm"></select>
+                </div>
               </div>
               <div class="card-body">
                 <div class="sampleSearchPanel mb-2">
@@ -171,9 +175,14 @@
                   <div id="sampleTaxonFilterStatus" class="small text-muted mt-1" role="status" aria-live="polite"></div>
                 </div>
 
-                <div id="" class="row justify-content-between px-3 pb-3">
-                      <a class=""><i class="fas fa-info-circle"></i> Shift click on column headers for multi-column ordering.</a>
-                      <button id="" type="button" class="btn btn-primary compareSamplesInput">Compare samples</button>
+                <div class="sampleSelectorToolbar pb-3">
+                  <span class="small"><i class="fas fa-info-circle" aria-hidden="true"></i> Shift click on column headers for multi-column ordering.</span>
+                  <div class="sampleSelectorActions ml-auto">
+                    <span id="martiComparisonLabel" class="small font-weight-bold" role="status">0 samples selected</span>
+                    <button type="button" id="martiShowComparisonSelection" class="btn btn-sm btn-outline-primary"
+                      data-toggle="modal" data-target="#martiComparisonSelection" aria-haspopup="dialog" disabled>Show selection</button>
+                    <button type="button" class="btn btn-sm btn-primary compareSamplesInput">Compare samples</button>
+                  </div>
                 </div>
                 <div class="table-responsive">
                   <table class="table table-bordered table-hover" id="samplePageDataTable" width="100%" cellspacing="0">
@@ -210,6 +219,37 @@
             </div>
 
             <!-- Sample Info Modal -->
+            <div class="modal" id="martiComparisonSelection" tabindex="-1" role="dialog" aria-labelledby="martiComparisonTitle" aria-hidden="true">
+              <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg" role="document">
+                <div class="modal-content">
+                  <div class="modal-header">
+                    <h5 class="modal-title" id="martiComparisonTitle">Comparison selection</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                  </div>
+                  <div class="modal-body">
+                    <p id="martiComparisonEmpty" class="text-muted mb-0" hidden>No samples selected.</p>
+                    <div id="martiComparisonTable" class="table-responsive" hidden>
+                      <table class="table table-sm table-bordered mb-0" aria-label="Samples selected for comparison">
+                        <thead>
+                          <tr>
+                            <th scope="col"><button type="button" class="sampleTableSort" data-comparison-sort="id">Sample</button></th>
+                            <th scope="col"><button type="button" class="sampleTableSort" data-comparison-sort="run">Run</button></th>
+                            <th scope="col"><button type="button" class="sampleTableSort" data-comparison-sort="project">Project</button></th>
+                            <th scope="col"><span class="sr-only">Remove</span></th>
+                          </tr>
+                        </thead>
+                        <tbody id="martiComparisonRows"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                  <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="martiOpenComparison" disabled>Open Compare</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div class="modal" id="sampleInfoModal" tabindex="-1" role="dialog">
             <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
               <div class="modal-content">

@@ -58,6 +58,7 @@
 <link href="/css/samples.css" rel="stylesheet">
 <script src="/js/sampleAssignmentExport.js" type="text/javascript"></script>
 <script src="/js/sampleLocation.js" type="text/javascript"></script>
+<script src="/js/projects.js" type="text/javascript"></script>
 <script src="/js/samples.js" type="text/javascript"></script>
 
 <!-- New analysis page -->
@@ -175,6 +176,9 @@
       <!-- Nav Items -->
     <div id="sidebar-placeholder">
 
+      <li class="nav-item pointer" id="projects-item">
+        <a class="nav-link" href="/"><i class="fas fa-fw fa-folder-open"></i><span>Projects</span></a>
+      </li>
       <li class="nav-item pointer" id="samples-item">
         <a class="nav-link">
           <i class="fas fa-fw fa-table"></i>
@@ -301,6 +305,8 @@
 
         <!-- Begin Page Content -->
         <div id="response" class="container-fluid">
+          <div id="martiBrowsingStatus" class="p-3" role="status">Connecting to MARTi…</div>
+          <button id="martiBrowsingRetry" type="button" class="btn btn-sm btn-outline-primary ml-3" hidden>Reload MARTi</button>
         </div>
 
 
@@ -340,6 +346,58 @@
   </a>
 
   <!-- Options Modal -->
+<div class="modal" id="martiWatchedFoldersModal" tabindex="-1" role="dialog" aria-labelledby="martiWatchedFoldersHeading" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="martiWatchedFoldersHeading">Watched folders</h2>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body">
+        <form id="martiAddWatchedFolder" class="mb-3">
+          <label for="martiWatchedFolderPath">MARTi output folder</label>
+          <div class="input-group input-group-sm">
+            <input type="text" class="form-control" id="martiWatchedFolderPath" autocomplete="off" spellcheck="false" aria-describedby="martiWatchedFolderHelp" required>
+            <div class="input-group-append">
+              <button type="button" class="btn btn-outline-secondary" id="martiBrowseWatchedFolders" aria-controls="martiWatchedFolderPicker" aria-expanded="false">Browse…</button>
+              <button type="submit" class="btn btn-primary">Add folder</button>
+            </div>
+          </div>
+          <small id="martiWatchedFolderHelp" class="form-text text-muted">Browse folders on the machine running MARTi or paste a full path.</small>
+        </form>
+        <div id="martiWatchedFolderPicker" class="border rounded p-3 mb-3" hidden>
+          <div class="d-flex flex-wrap align-items-center justify-content-between mb-2">
+            <div>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="martiWatchedFolderHome">Home</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="martiWatchedFolderUp">Up one level</button>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" id="martiWatchCurrentFolder">Watch this folder</button>
+          </div>
+          <p id="martiWatchedFolderLocation" class="small font-weight-bold text-break mb-2" tabindex="-1"></p>
+          <div id="martiWatchedFolderChildren" class="list-group" style="max-height: 14rem; overflow-y: auto" aria-label="Subfolders"></div>
+        </div>
+        <p id="martiWatchedFoldersEmpty" hidden>No folders are being watched.</p>
+        <div class="table-responsive" id="martiWatchedFoldersTable" hidden>
+          <table class="table table-sm table-bordered mb-0">
+            <thead><tr><th scope="col">Folder</th><th scope="col">Source</th><th scope="col" style="width: 1%"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody id="martiWatchedFolderRows"></tbody>
+          </table>
+        </div>
+        <div id="martiStopWatchingConfirm" class="border rounded p-3 mt-3" hidden>
+          <p class="mb-1">Stop watching <strong id="martiStopWatchingPath" class="text-break"></strong>?</p>
+          <p class="small mb-2">The files will stay on disk and your projects will stay saved. Results will be available while a watch covers this folder.</p>
+          <button type="button" id="martiCancelStopWatching" class="btn btn-sm btn-secondary">Cancel</button>
+          <button type="button" id="martiStopWatching" class="btn btn-sm btn-danger">Stop watching</button>
+        </div>
+        <div id="martiWatchedFoldersStatus" class="small mt-2" role="status"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
   <div class="modal" id="optionsModal" tabindex="-1" role="dialog">
   <div class="modal-dialog modal-lg" role="document">
     <div class="modal-content">
@@ -580,6 +638,7 @@ $(document).ready(function () {
         $("h1#pageTitle").text("Dashboard");
         activeSidebarIcon($("#dashboard-item")); // Highlight Dashboard
         currentPage = "Dashboard";
+        renderComparisonSelection();
 
         $("#response").load("/dashboard.html", function(){
           $("html, body").animate({ scrollTop: "0px" });
@@ -587,50 +646,23 @@ $(document).ready(function () {
         });
 
     } else {
-      $("h1#pageTitle").text("Samples");
-      activeSidebarIcon($("#samples-item"));
-      currentPage = "Samples";
-      $("#response").load("/samples.html", function() {
-        let checkId = function() {
-          setTimeout(function () {
-            if (uuid === null) {
-              checkId();
-            }
-            else {
-                initialiseSamplePage();
-            }
-          }, 50);
-        };
-        checkId();
+      $('#martiBrowsingRetry').on('click', function() { window.location.reload(); });
+      setTimeout(function() {
+        if (!uuid && !currentPage) showMartiBrowsingError('MARTi is waiting for a connection to the server.');
+      }, 6000);
+    }
 
-      });
-
-      }
-
-
-
-    $("#sidebar-brand").click(function () {
-      if (currentPage !== "Samples"){
-        activeSidebarIcon($("#samples-item"));
-        currentPage = "Samples";
-        $("h1#pageTitle").text("Samples");
-        urlFormat();
-        $("#response").load("/samples.html", function() {
-        $("html, body").animate({ scrollTop: "0px" });
-        initialiseSamplePage();
-        });
-      };
+    $('#projects-item').on('click', function(event) { event.preventDefault(); openMartiProjects(); });
+    $('#samples-item').on('click', function() { openMartiSamples(); });
+    $('#sidebar-brand').on('click', function() {
+      if (martiProjects.length > 1) openMartiProjects();
+      else openMartiSamples();
     });
-
-    $("#samples-item").click(function () {
-        activeSidebarIcon(this);
-        currentPage = "Samples";
-        $("h1#pageTitle").text("Samples");
-        urlFormat();
-        $("#response").load("/samples.html", function() {
-        $("html, body").animate({ scrollTop: "0px" });
-        initialiseSamplePage();
-        });
+    $('#response').on('click', '#martiOpenComparison', function() {
+      $('#martiComparisonSelection').one('hidden.bs.modal', function() { $('#compare-item').trigger('click'); }).modal('hide');
+    });
+    $('#response').on('click', '[data-comparison-sort]', function() {
+      sortComparisonSelection(this.dataset.comparisonSort);
     });
 
     $("#dashboard-item").click(function () {
@@ -639,6 +671,7 @@ $(document).ready(function () {
       } else {
         activeSidebarIcon(this);
         currentPage = "Dashboard";
+        renderComparisonSelection();
         $("h1#pageTitle").text("Dashboard");
         $("#response").load("/dashboard.html", function(){
           $("html, body").animate({ scrollTop: "0px" });
@@ -649,15 +682,12 @@ $(document).ready(function () {
 
     $("#compare-item").click(function () {
 
-      if (currentPage == "Samples"){
-        emitSelectedCompareSamples();
-      };
-
       if (comparePageUnlocked == false) {
         $('#compareModal').modal('show')
       } else {
         activeSidebarIcon(this);
         currentPage = "Compare";
+        renderComparisonSelection();
         $("h1#pageTitle").text("Compare");
         urlFormat();
         $("#response").load("/compare.html", function(){
@@ -675,6 +705,7 @@ $(document).ready(function () {
       } else {
           activeSidebarIcon(this);
           currentPage = "New";
+          renderComparisonSelection();
           $("h1#pageTitle").text("New analysis");
           urlFormat();
           $("#response").load("/new.html", function() {

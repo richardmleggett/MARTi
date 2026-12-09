@@ -224,7 +224,7 @@ function renderCompareDistanceMatrix() {
   var counts = {};
   names.forEach(function (name) { counts[name] = (counts[name] || 0) + 1; });
   function label(sample, i) {
-    return counts[names[i]] > 1 ? names[i] + ' (' + sample.runId + ')' : names[i];
+    return counts[names[i]] > 1 ? names[i] + ' (' + compareResultRunLabel(sample.runId, sample.name) + ')' : names[i];
   }
   function shorten(value, length) { return value.length > length ? value.slice(0, length - 1) + '…' : value; }
   var rowLabels = [], columnLabels = [];
@@ -322,11 +322,11 @@ function compareDistanceMatrixExportCsv() {
   if (!result) return;
   function field(value) { return '"' + String(value).replace(/"/g, '""') + '"'; }
   var labels = result.samples.map(function (sample) {
-    return compareOrdinationDisplayName(sample) + ' (' + sample.runId + ')';
+    return compareOrdinationDisplayName(sample) + ' (' + compareResultRunLabel(sample.runId, sample.name) + ')';
   });
   var rows = [['Sample', 'Run'].concat(labels)];
   result.samples.forEach(function (sample, i) {
-    rows.push([compareOrdinationDisplayName(sample), sample.runId].concat(
+    rows.push([compareOrdinationDisplayName(sample), compareResultRunLabel(sample.runId, sample.name)].concat(
       result.distances[i].map(function (value) { return value.toPrecision(12); })));
   });
   saveAs(new Blob([rows.map(function (row) { return row.map(field).join(','); }).join('\r\n') + '\r\n'],

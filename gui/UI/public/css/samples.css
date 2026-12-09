@@ -8,6 +8,94 @@
   padding-top: 0.75rem;
 }
 
+#sampleProjectControl[hidden] {
+  display: none !important;
+}
+
+#sampleProjectPicker {
+  min-width: 0;
+}
+
+.sampleSelectorToolbar,
+.sampleSelectorActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sampleSelectorToolbar {
+  justify-content: space-between;
+}
+
+#martiNewProjectSampleList {
+  max-height: 40vh;
+  overflow: auto;
+}
+
+#martiNewProjectSampleList label,
+.martiProjectSampleCell {
+  cursor: pointer;
+}
+
+.martiProjectResultPath {
+  display: block;
+  max-width: 16rem;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.sampleSelectorActions {
+  justify-content: flex-end;
+}
+
+#martiComparisonLabel {
+  min-width: 24ch;
+  text-align: right;
+}
+
+#martiComparisonTable th,
+#martiComparisonTable td {
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+#martiComparisonTable tbody {
+  font-size: 0.875rem;
+}
+
+#martiComparisonTable tbody th,
+#martiComparisonTable tbody td {
+  padding: 0.2rem 0.4rem;
+}
+
+.sampleTableSort {
+  width: 100%;
+  border: 0;
+  padding: 0 20px 0 0;
+  background: transparent url('../images/sort_both.png') no-repeat right center;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+
+[aria-sort="ascending"] > .sampleTableSort {
+  background-image: url('../images/sort_asc.png');
+}
+
+[aria-sort="descending"] > .sampleTableSort {
+  background-image: url('../images/sort_desc.png');
+}
+
+.martiComparisonRemove {
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+}
+
 #sampleTaxonFilterStatus:empty {
   display: none;
 }
@@ -40,7 +128,8 @@
   box-shadow: 0 0 0 0.15rem rgba(78, 115, 223, 0.15);
 }
 
-#sampleSearchInput {
+#sampleSearchInput,
+#martiNewProjectSearch {
   flex: 1 1 12rem;
   min-width: 8rem;
   border: 0;
@@ -222,7 +311,8 @@ table.dataTable tr.checkSelected td.select-checkbox:after, table.dataTable tr.ch
 table.dataTable tbody td.select-checkbox, table.dataTable tbody th.select-checkbox, thead th.select-checkbox {
     position: relative;
 }
-table.dataTable tbody>tr.checkSelected, table.dataTable tbody>tr>.checkSelected, table.dataTable thead>tr>.checkSelected {
+table.dataTable tbody>tr.checkSelected, table.dataTable tbody>tr>.checkSelected, table.dataTable thead>tr>.checkSelected,
+#martiNewProjectSamples > tr.checkSelected {
     background-color: #B0BED9;
     color: #333;
 }

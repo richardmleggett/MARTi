@@ -82,12 +82,18 @@ function formatCompareSampleAxis(axis, data, scale, heatmap) {
   });
 }
 
+function sampleBarcodeNumber(barcode) {
+  var code = /^(?:bc|barcode)?(\d+)$/i.exec(String(barcode ?? '').trim());
+  return code ? Number(code[1]) : null;
+}
+
 function formatBarcodeLabel(barcode) {
-  if (barcode === null || barcode === undefined || barcode === '') return '—';
-  var number = Number(barcode);
+  var label = String(barcode ?? '').trim();
+  if (!label) return '—';
+  var number = sampleBarcodeNumber(label);
   if (number === 0) return 'None';
   if (Number.isInteger(number) && number > 0) return 'BC' + String(number).padStart(2, '0');
-  return 'BC' + barcode;
+  return label;
 }
 
 function getValueCaseInsensitive(obj, inputKey) {
@@ -242,11 +248,9 @@ return time;
 };
 
 function urlFormat(){
-  if (clientProject.length > 0){
-    window.history.pushState(null, document.title, "/project/" + clientProject);
-  } else {
-    window.history.pushState(null, document.title, "/");
-  }
+  var route = currentPage !== 'Projects' && clientProject
+    ? '/project/' + encodeURIComponent(clientProject) : '/';
+  if (window.location.pathname !== route) window.history.pushState(null, document.title, route);
 }
 
 $(document).ready(function() {
@@ -433,7 +437,7 @@ socket.on('connect', () => {
   var windowPath = window.location.pathname.split("/");
 
   if (windowPath[1] == "project"){
-    clientProject = windowPath[2];
+    clientProject = decodeURIComponent(windowPath[2]);
   }
 
   if (windowPath[1] == "sample"){
@@ -461,9 +465,7 @@ socket.on('register-response', response => {
     clientId: uuid
   });
 
-  if (currentPage == "Samples"){
-    initialiseSamplePage();
-  };
+  $(function() { initialiseMartiBrowsing(); });
 
 });
 
@@ -489,49 +491,19 @@ socket.on('current-client-count', function(data){
   renderGuiStatus();
 });
 
-socket.on('sample-removed', function(data){
-  console.log("Sample removed: " + data.runId + " " + data.sampleId);
-
-  if(currentPage=="Samples") {
-    socket.emit('meta-request',{
-      clientId: uuid
+socket.on('sample-removed', function(data) {
+  socket.emit('current-compare-samples-request', { clientId: uuid });
+  if (currentPage === 'Projects') refreshMartiProjects();
+  if (currentPage === 'Samples') socket.emit('meta-request', { clientId: uuid });
+  if (currentPage === 'Dashboard' && currentDashboardSampleName === data.sampleId &&
+      currentDashboardSampleRun === data.runId) {
+    currentDashboardSampleName = '';
+    openMartiSamples();
+  }
+  if (currentPage === 'Compare') {
+    var removed = compareSampleObjectArray.some(function(sample) {
+      return sample.name === data.sampleId && sample.runId === data.runId;
     });
-  } else if (currentPage == "Dashboard" && currentDashboardSampleName == data.sampleId) {
-    currentDashboardSampleName = "";
-
-    urlFormat();
-
-    activeSidebarIcon($("#samples-item"));
-    currentPage = "Samples";
-    $("h1#pageTitle").text("Samples");
-    $("#response").load("/samples.html", function() {
-    $("html, body").animate({ scrollTop: "0px" });
-    initialiseSamplePage();
-    });
-
-
-  } else if (currentPage == "Compare" ) {
-    var findSampleInCompare = compareSampleObjectArray.findIndex(e => e.name == data.sampleId && e.runId == data.runId);
-
-    if (findSampleInCompare != -1) {
-      compareSampleObjectArray.splice(findSampleInCompare,1);
-      activeSidebarIcon($("#samples-item"));
-      currentPage = "Samples";
-      $("h1#pageTitle").text("Samples");
-      $("#response").load("/samples.html", function() {
-      $("html, body").animate({ scrollTop: "0px" });
-      initialiseSamplePage();
-      });
-    };
-
-  };
-if (currentDashboardSampleName == data.sampleId) {
-  currentDashboardSampleName = "";
-};
-var findSampleInCompare = compareSampleObjectArray.findIndex(e => e.name == data.sampleId && e.runId == data.runId);
-
-  if (findSampleInCompare != -1) {
-    compareSampleObjectArray.splice(findSampleInCompare,1);
-  };
-
-    });
+    if (removed) openMartiSamples();
+  }
+});

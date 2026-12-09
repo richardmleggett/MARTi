@@ -6,9 +6,12 @@ const fsExtra = require('fs-extra');
 const homedir = require('os').homedir();
 const https = require('https');
 const path = require('path');
+const { createHash } = require('crypto');
 const { sampleHasTaxon, suggestTaxa } = require('./services/taxonFilter');
 const { normalizeHeatmapTaxaPresets } = require('./services/heatmapTaxaPresets');
 const { normalizeProjectSampleGroups } = require('./services/projectSampleGroups');
+const { addProjectToFile, canonicalProjectPath, changeProjectInFiles } = require('./services/projectFiles');
+const { loadWatchedFolders, saveWatchedFolders, resolveWatchedFolder, browseWatchedFolders } = require('./services/watchedFolders');
 const { calculateOrdination, calculateDendrogram, calculateDistanceMatrix } = require('./services/ordination');
 const { LlmSettings, defaultSettingsPath } = require('./services/llmSettings');
 const { NarrativeJobs } = require('./services/narrativeJobs');
@@ -50,7 +53,7 @@ process.argv.slice(2).forEach((arg, i, args) => {
 // separate one-letter flags, -m -a -r -t -i, so argv.r alone would switch restricted mode on by accident.)
 const restrictedMode = process.argv.slice(2).some(arg => arg === '-r' || arg === '--restricted');
 if (restrictedMode) {
-  console.log('Restricted mode is ON: renaming samples, AI settings and generating narratives are disabled.');
+  console.log('Restricted mode is ON: renaming samples, managing watched folders, changing AI settings and generating narratives are disabled.');
 }
 // AI chat answers questions without changing anything, so restricted mode can allow it if asked to.
 const restrictedChatRequested = process.argv.slice(2).some(arg => arg === '--restricted-chat');
@@ -175,7 +178,7 @@ try {
   if( serverOptions["MinKNOWRunDirectory"] == "" ||
       serverOptions["MARTiSampleDirectory"].length < 1 ||
       serverOptions["TaxonomyDir"] == "") {
-    console.log("Warning: Could not find all fields in " + serverOptionsPath + ".");
+    console.log("Warning: Could not find all fields in " + engineOptionsPath + ".");
     console.log("Please check this file and restart to start new analyses.");
   }
   if (newProcess == true) {
@@ -460,7 +463,7 @@ var sampleId = meta.id;
 var runId = meta.runId;
 
 if (!data.sample.hasOwnProperty("runId")) {
-  data.sample.runId = runId;
+  data.sample.runId = data.sample.pathRunName;
 }
 
 
@@ -617,21 +620,82 @@ chatJobs.on('finished', (clientId, requestId, result) => {
   }
 });
 
-// The samples the Samples page lists for a client: all of them, or its project's (as 'meta-request' does).
+// A result can belong to several projects. Membership does not change its storage key.
+function projectContains(config, sample, name) {
+  return !config || config.runs.includes(sample.pathRunName) || config.samples.includes(name) ||
+    config.results.has(sample.resultDirectory) ||
+    config.directories.some(dir => typeof dir === 'string' && path.resolve(dir) === path.resolve(sample.dir));
+}
+
+function resultProjects(sample, name) {
+  return projectsEnabled ? Object.keys(projectsDatabase).filter(project =>
+    projectContains(projectsDatabase[project], sample, name)) : [];
+}
+
 function samplesListedFor(clientId) {
-  const entry = clientData[clientId];
-  const project = entry && entry.project ? entry.project : defaultProject;
+  const project = clientData[clientId]?.project || defaultProject;
   const config = projectsEnabled ? projectsDatabase[project] : null;
   if (projectsEnabled && !config) return [];
-  const out = [];
-  for (const [runId, samples] of Object.entries(sampleMetaDict)) {
+  return Object.entries(sampleMetaDict).flatMap(([runId, samples]) =>
+    Object.entries(samples).filter(([name, meta]) => projectContains(config, meta.sample, name))
+      .map(([name]) => ({ runId, name })));
+}
+
+function comparisonSamples(client, selection) {
+  const validated = [];
+  const metadata = [];
+  const seen = new Set();
+  const runNameCounts = new Map();
+  for (const samples of Object.values(sampleMetaDict)) {
+    const runName = Object.values(samples)[0]?.sample.pathRunName;
+    if (runName) runNameCounts.set(runName, (runNameCounts.get(runName) || 0) + 1);
+  }
+  for (const item of Array.isArray(selection) ? selection : []) {
+    if (!item || typeof item.runId !== 'string' || typeof item.name !== 'string') continue;
+    const sample = sampleMetaDict[item.runId]?.[item.name]?.sample;
+    if (!sample) continue;
+    const key = JSON.stringify([item.runId, item.name]);
+    if (seen.has(key)) continue;
+    const projects = resultProjects(sample, item.name);
+    if (projectsEnabled && !projects.length) continue;
+    const project = projects.includes(item.project) ? item.project :
+      projects.includes(client.project) ? client.project : projects[0] || '';
+    seen.add(key);
+    validated.push({ runId: item.runId, name: item.name, project });
+    metadata.push({ ...sample, displayRunId: sample.runId, runId: item.runId, project, projects,
+      legacyRunAmbiguous: runNameCounts.get(sample.pathRunName) > 1 });
+  }
+  return { selection: validated, metadata };
+}
+
+function sendComparison(id) {
+  const client = clientData[id];
+  if (!client) return;
+  const result = comparisonSamples(client, client.selectedCompareSamples);
+  client.selectedCompareSamples = result.selection;
+  io.to(id).emit('current-compare-samples-response', result.selection, result.metadata, client.comparisonRevision || 0);
+}
+
+function comparisonProjects(client) {
+  return Array.from(new Set(client.selectedCompareSamples.map(sample => sample.project).filter(Boolean)));
+}
+
+function listProjects() {
+  const summaries = new Map(Object.entries(projectsDatabase).map(([id, config]) =>
+    [id, { id, description: config.description, samples: 0, latestAnalysis: null }]));
+  for (const samples of Object.values(sampleMetaDict)) {
     for (const [name, meta] of Object.entries(samples)) {
-      if (config && !config.runs.includes(runId) && !config.samples.includes(name) &&
-          !(meta && meta.sample && config.directories.includes(meta.sample.dir))) continue;
-      out.push({ runId: runId, name: name });
+      for (const project of resultProjects(meta.sample, name)) {
+        const summary = summaries.get(project);
+        summary.samples++;
+        const timestamp = Date.parse(meta.sample.analysisDate);
+        if (Number.isFinite(timestamp) && (summary.latestAnalysis === null || timestamp > summary.latestAnalysis)) {
+          summary.latestAnalysis = timestamp;
+        }
+      }
     }
   }
-  return out;
+  return Array.from(summaries.values());
 }
 
 // The samples a client has open on a page, with their folders: the chat only ever sees these.
@@ -720,6 +784,14 @@ observer.on('meta-file-removed', meta => {
 
   if (sampleAmrDict.hasOwnProperty(runId) && sampleAmrDict[runId].hasOwnProperty(sampleId)) {
     delete sampleAmrDict[runId][sampleId];
+  }
+
+  for (const cache of [sampleMetadataDict, alertsDict, narrativeDict]) {
+    if (cache[runId]) delete cache[runId][sampleId];
+  }
+  if (sampleMetaDict[runId] && !Object.keys(sampleMetaDict[runId]).length) {
+    delete sampleMetaDict[runId];
+    delete sampleNamesDict[runId];
   }
 
   for (const [uuid, entryData] of Object.entries(clientData)) {
@@ -919,11 +991,90 @@ observer.on('amr-file-updated', data => {
 
 
 var projectsEnabled = false;
-var projectsDatabase = {};
+var projectsDatabase = Object.create(null);
 var defaultProject;
+var hasDefaultProject;
+const projectDefaultSources = new Map();
+const ambiguousProjectNames = new Set();
+const sampleWatchDirectories = new Map();
+const startupDirectories = serverOptions.MARTiSampleDirectory.map(directory => directory.trim()).filter(Boolean);
+const guiSettingsDirectory = path.join(homedir, '.marti');
+const watchedFoldersFile = path.join(guiSettingsDirectory, 'watched_folders.json');
+const projectFileDirectory = startupDirectories.length ? canonicalProjectPath(startupDirectories[0])
+  : restrictedMode ? null : guiSettingsDirectory;
+const startupFolderSource = argv.marti ? 'Command line' : 'Server settings';
+const guiFolderSource = 'Added in MARTi';
+let watchedFoldersLoadError = null;
 
-if (serverOptions["MARTiSampleDirectory"].length > 0) {
-  for (var dir of serverOptions["MARTiSampleDirectory"]) {
+function registerSampleWatchDirectory(directory, source) {
+  const key = canonicalProjectPath(directory);
+  let folder = sampleWatchDirectories.get(key);
+  if (!folder) {
+    folder = { directory: path.resolve(directory), sources: new Set() };
+    sampleWatchDirectories.set(key, folder);
+  }
+  folder.sources.add(source);
+  return folder;
+}
+
+function watchedFolderList() {
+  return Array.from(sampleWatchDirectories, ([key, folder]) => {
+    let available = false;
+    try { available = fsExtra.statSync(folder.directory).isDirectory(); } catch (_) { /* May be offline. */ }
+    return { key, directory: folder.directory, sources: Array.from(folder.sources), available,
+      removable: folder.sources.has(guiFolderSource) };
+  });
+}
+
+function persistGuiWatchDirectories(keys) {
+  if (watchedFoldersLoadError) throw new Error(watchedFoldersLoadError);
+  try {
+    saveWatchedFolders(watchedFoldersFile, keys);
+  } catch (error) {
+    console.error('Could not save watched folders:', error.message);
+    throw new Error('MARTi could not save the watched folders. Check that the server can write its settings.');
+  }
+}
+
+function guiWatchDirectoryKeys() {
+  return Array.from(sampleWatchDirectories).filter(([, folder]) => folder.sources.has(guiFolderSource)).map(([key]) => key);
+}
+
+function registerProjectWatchDirectories(directories, configDirectory, project) {
+  if (directories === undefined) return;
+  if (!Array.isArray(directories)) {
+    console.warn(`Ignoring watchDirectories for project ${project}: expected a list of directory paths.`);
+    return;
+  }
+  for (const directory of directories) {
+    if (typeof directory !== 'string' || !directory.trim()) {
+      console.warn(`Ignoring an invalid watchDirectories entry for project ${project}.`);
+      continue;
+    }
+    const resolved = path.resolve(configDirectory, directory);
+    try {
+      if (!fsExtra.statSync(resolved).isDirectory()) throw new Error('Not a directory');
+      registerSampleWatchDirectory(resolved, 'Project settings');
+    } catch (_) {
+      console.warn(`Cannot watch ${resolved} for project ${project}: directory is unavailable.`);
+    }
+  }
+}
+
+startupDirectories.forEach(directory => registerSampleWatchDirectory(directory, startupFolderSource));
+if (!restrictedMode) {
+  try {
+    for (const directory of loadWatchedFolders(watchedFoldersFile)) {
+      registerSampleWatchDirectory(directory, guiFolderSource);
+    }
+  } catch (error) {
+    watchedFoldersLoadError = 'MARTi could not read its saved watched folders. Check the server settings before making changes.';
+    console.error(watchedFoldersLoadError, error.message);
+  }
+}
+const projectDirectoriesAtStartup = startupDirectories.length ? startupDirectories : projectFileDirectory ? [projectFileDirectory] : [];
+if (projectDirectoriesAtStartup.length) {
+  for (var dir of projectDirectoriesAtStartup) {
     if (!dir.endsWith("/")) {
       dir = dir + "/";
     }
@@ -933,11 +1084,12 @@ if (serverOptions["MARTiSampleDirectory"].length > 0) {
       
       // Read default project from the JSON
       if (projectsObj.defaultProject) {
-        defaultProject = projectsObj.defaultProject;
+        projectDefaultSources.set(canonicalProjectPath(dir), projectsObj.defaultProject);
       }
 
       for (const [project, selectors] of Object.entries(projectsObj)) {
-        if (project !== "defaultProject") {
+        if (project !== "defaultProject" && selectors && typeof selectors === 'object' && !Array.isArray(selectors)) {
+          registerProjectWatchDirectories(selectors.watchDirectories, dir, project);
           var projectRuns = [];
           var projectDirectories = [];
           var projectSamples = [];
@@ -966,6 +1118,7 @@ if (serverOptions["MARTiSampleDirectory"].length > 0) {
           }
 
           for (const [selector, values] of Object.entries(selectors)) {
+            if (!Array.isArray(values)) continue;
             if (selector === "directories") {
               projectDirectories = values;
             } else if (selector === "runs") {
@@ -974,10 +1127,17 @@ if (serverOptions["MARTiSampleDirectory"].length > 0) {
               projectSamples = values;
             }
           }
+          const source = canonicalProjectPath(dir);
+          if (projectsDatabase[project] && projectsDatabase[project].source !== source) ambiguousProjectNames.add(project);
           projectsDatabase[project] = {
+            source, definition: selectors,
+            description: typeof selectors.description === 'string' ? selectors.description : '',
             "directories": projectDirectories,
             "runs": projectRuns,
             "samples": projectSamples,
+            results: new Set((Array.isArray(selectors.results) ? selectors.results : [])
+              .filter(directory => typeof directory === 'string' && directory.trim())
+              .map(directory => canonicalProjectPath(path.resolve(dir, directory)))),
             "heatmapTaxaPresets": projectHeatmapTaxaPresets,
             "heatmapTaxaPresetsError": projectHeatmapTaxaPresetsError,
             "sampleGroups": projectSampleGroups,
@@ -985,18 +1145,87 @@ if (serverOptions["MARTiSampleDirectory"].length > 0) {
           };
         }
       }
-      projectsEnabled = true;
     } catch (err) {
       // console.error("Error reading projects.json:", err);
     }
 
-    observer.watchFolder(dir);
   }
-} else {
-  console.log("MARTiSampleDirectory not specified.");
+}
+for (const folder of sampleWatchDirectories.values()) {
+  try { observer.watchFolder(folder.directory); }
+  catch (error) { console.error(`Could not watch ${folder.directory}:`, error.message); }
 }
 
 
+function refreshProjectDefaults() {
+  const names = Object.keys(projectsDatabase);
+  const configuredDefault = Array.from(projectDefaultSources.values()).pop();
+  projectsEnabled = names.length > 0;
+  hasDefaultProject = typeof configuredDefault === 'string' && Boolean(projectsDatabase[configuredDefault]);
+  defaultProject = hasDefaultProject ? configuredDefault : names[0];
+}
+
+refreshProjectDefaults();
+
+function projectUsesResultList(project) {
+  return Array.isArray(project.definition.results) && !project.runs.length && !project.directories.length && !project.samples.length;
+}
+
+function loadedProjectResults(selection) {
+  if (!Array.isArray(selection)) throw new Error('Select samples for this project.');
+  return new Set(selection.map(sample => {
+    const directory = sample && typeof sample.runId === 'string' && typeof sample.name === 'string' &&
+      sampleMetaDict[sample.runId]?.[sample.name]?.sample?.resultDirectory;
+    if (!directory) throw new Error('A selected sample is no longer loaded. Reopen the form and select it again.');
+    return directory;
+  }));
+}
+
+function projectDetailsFromRequest(request, previous) {
+  const name = typeof request.name === 'string' ? request.name.trim() : '';
+  const description = typeof request.description === 'string' ? request.description.trim() : '';
+  if (!name || name.length > 100 || /^defaultproject$/i.test(name) || name === '.' || name === '..' || /[/\\\x00-\x1f\x7f]/.test(name)) {
+    throw new Error('Enter a project name of up to 100 characters without slashes. The name defaultProject is reserved.');
+  }
+  if (description.length > 500) throw new Error('Use a description of up to 500 characters.');
+  if (Object.keys(projectsDatabase).some(project => project !== previous && project.toLowerCase() === name.toLowerCase())) {
+    throw new Error('A project with that name already exists.');
+  }
+  return { name, description };
+}
+
+function projectRevision(project) {
+  return createHash('sha256').update(JSON.stringify(project.definition)).digest('hex');
+}
+
+function projectForManagement(name, revision) {
+  if (typeof name !== 'string' || !projectsDatabase[name]) throw new Error('This project is no longer available.');
+  if (ambiguousProjectNames.has(name)) throw new Error('This project is defined in more than one projects.json file. Resolve the duplicate definitions before editing it.');
+  const project = projectsDatabase[name];
+  if (revision !== undefined && revision !== projectRevision(project)) {
+    throw new Error('This project has changed. Reopen Manage to see the current settings.');
+  }
+  return project;
+}
+
+function publishProjectChange(previous, project) {
+  if (previous && previous !== project) {
+    for (const [source, name] of projectDefaultSources) {
+      if (name !== previous) continue;
+      if (project) projectDefaultSources.set(source, project);
+      else projectDefaultSources.delete(source);
+    }
+  }
+  refreshProjectDefaults();
+  if (previous && previous !== project) {
+    for (const client of Object.values(clientData)) {
+      if (client.project === previous) client.project = project || '';
+      for (const sample of client.selectedCompareSamples) {
+        if (sample.project === previous) sample.project = project || '';
+      }
+    }
+  }
+}
 var sampleMetaDict = {};
 var sampleMetadataDict = {};
 var sampleNamesDict = {};
@@ -1027,6 +1256,11 @@ function commonAvailableTreeLcas(samples) {
     return common.filter(lca => trees && Object.prototype.hasOwnProperty.call(trees, lca));
   }, Object.keys(firstTrees || {}));
 }
+
+function compareAvailableLcas(samples) {
+  const sharedWithAccumulation = commonAvailableLcas(samples);
+  return sharedWithAccumulation.length ? sharedWithAccumulation : commonAvailableTreeLcas(samples);
+}
 var sampleAmrDict = {};
 var alertsDict = {};
 var narrativeDict = {};
@@ -1049,13 +1283,14 @@ app.get('/:runId/:sampleId/:lca/csv', function (req, res) {
   var run = req.params.runId;
   var name = req.params.sampleId;
   var lca = req.params.lca;
-  var dir = sampleMetaDict[run][name].sample.dir;
-  let file = path.join(dir, run, 'marti', name, 'assignments_ms' + lca + '.csv');
-  if (!fsExtra.existsSync(file)) {
-    // Flat layout fallback (no marti/sample subdirectories)
-    file = path.join(dir, run, 'assignments_ms' + lca + '.csv');
+  let sample = sampleMetaDict[run]?.[name]?.sample;
+  if (!sample) {
+    const matches = Object.values(sampleMetaDict).map(samples => samples[name]?.sample)
+      .filter(entry => entry?.pathRunName === run);
+    if (matches.length === 1) sample = matches[0];
   }
-  res.download(file);
+  if (!sample || !/^\d+(?:\.\d+)?$/.test(lca)) return res.sendStatus(404);
+  res.download(path.join(sample.jsonDir, 'assignments_ms' + lca + '.csv'));
 })
 
 app.get('/project/:project', function (req, res) {
@@ -1147,8 +1382,8 @@ io.on('connect', function(socket){
           name: data.currentDashboardSampleName,
           runId: data.currentDashboardSampleRun
         },
-        selectedCompareSamples: data.compareSampleObjectArray,
-        project: data.clientProject,
+        selectedCompareSamples: [],
+        project: projectsDatabase[data.clientProject] ? data.clientProject : defaultProject,
         sample: data.clientSample
       };
       console.log(`[${new Date().toLocaleString()}][${id}] New client ID`);
@@ -1181,70 +1416,177 @@ io.on('connect', function(socket){
   io.to(id).emit('current-client-count', guiVersionAndClientCount);
   });
 
-  socket.on('meta-request', request => {
-    var id = request.clientId;
-    var samplesToSend;
+  socket.on('projects-request', (request, callback) => {
+    if (typeof callback !== 'function' || !clientData[request?.clientId]) return;
+    callback({ projects: listProjects(), defaultProject: defaultProject || '', hasDefaultProject,
+      hasWatchedFolders: sampleWatchDirectories.size > 0 });
+  });
 
-    if (!projectsEnabled) {
-        samplesToSend = sampleMetaDict;
-    } else {
-        var project;
-
-      if (clientData[id] && clientData[id]["project"] !== undefined) {
-        if (clientData[id]["project"] === "") {
-              project = defaultProject;
-          } else {
-              project = clientData[id]["project"];
-          }
-      } else {
-          console.error(`[${new Date().toLocaleString()}][${id}] Warning: clientData[${id}] is undefined. Retrying in 100ms...`);
-          setTimeout(() => {
-              io.to(id).emit('meta-update-available', { runId: id, sampleId: "" });
-          }, 100);
-
-          return;
-      }
-
-        // if (clientData[id]["project"] === "") {
-        //     project = defaultProject;
-        // } else {
-        //     project = clientData[id]["project"];
-        // }
-
-        // Check if the project exists in the projectsDatabase
-        if (projectsDatabase.hasOwnProperty(project)) {
-            var customMetaDict = {};
-            for (const [run, samples] of Object.entries(sampleMetaDict)) {
-                if (projectsDatabase[project]["runs"].includes(run)) {
-                    customMetaDict[run] = samples;
-                } else {
-                    for (const [sample, info] of Object.entries(samples)) {
-                        if (projectsDatabase[project]["samples"].includes(sample)) {
-                            if (customMetaDict.hasOwnProperty(run)) {
-                                customMetaDict[run][sample] = info;
-                            } else {
-                                customMetaDict[run] = {};
-                                customMetaDict[run][sample] = info;
-                            }
-                        } else if (projectsDatabase[project]["directories"].includes(info.sample.dir)) {
-                            if (customMetaDict.hasOwnProperty(run)) {
-                                customMetaDict[run][sample] = info;
-                            } else {
-                                customMetaDict[run] = {};
-                                customMetaDict[run][sample] = info;
-                            }
-                        }
-                    }
-                }
-            }
-            samplesToSend = customMetaDict;
-        }
+  socket.on('watched-folders-request', async (request, callback) => {
+    if (typeof callback !== 'function') return;
+    if (restrictedMode || !socket.rooms.has(request?.clientId)) {
+      return callback({ error: 'Watched folder management is unavailable.' });
     }
+    try {
+      if (request.action === 'browse') {
+        const folder = await browseWatchedFolders(request.directory, homedir);
+        return callback({ folder, watched: sampleWatchDirectories.has(folder.directory), settingsError: watchedFoldersLoadError });
+      }
+      if (request.action === 'add') {
+        const directory = resolveWatchedFolder(request.directory, homedir);
+        if (sampleWatchDirectories.has(directory)) throw new Error('MARTi is already watching that folder.');
+        observer.watchFolder(directory);
+        try {
+          persistGuiWatchDirectories([...guiWatchDirectoryKeys(), directory]);
+        } catch (error) {
+          observer.unwatchFolder(directory);
+          throw error;
+        }
+        registerSampleWatchDirectory(directory, guiFolderSource);
+      } else if (request.action === 'remove') {
+        const folder = sampleWatchDirectories.get(request.key);
+        if (!folder?.sources.has(guiFolderSource)) throw new Error('Only folders added in MARTi can be removed here.');
+        persistGuiWatchDirectories(guiWatchDirectoryKeys().filter(key => key !== request.key));
+        folder.sources.delete(guiFolderSource);
+        if (!folder.sources.size) {
+          sampleWatchDirectories.delete(request.key);
+          observer.unwatchFolder(folder.directory);
+        }
+      } else if (request.action !== 'list') {
+        throw new Error('Unknown watched folder action.');
+      }
+      callback({ folders: watchedFolderList(), settingsError: watchedFoldersLoadError });
+      if (request.action !== 'list') socket.broadcast.emit('watched-folders-updated');
+    } catch (error) {
+      callback({ error: error.message, folders: watchedFolderList(), settingsError: watchedFoldersLoadError });
+    }
+  });
 
-    // Emit the response after determining samplesToSend
-    io.to(id).emit('meta-response', samplesToSend);
-    console.log(`[${new Date().toLocaleString()}][${id}] Metadata sent`);
-});
+  socket.on('project-create-options', (request, callback) => {
+    if (typeof callback !== 'function') return;
+    if (restrictedMode || !socket.rooms.has(request?.clientId)) {
+      return callback({ error: 'Project management is unavailable.' });
+    }
+    try {
+      const project = request.project ? projectForManagement(request.project) : null;
+      const canEditResults = !project || projectUsesResultList(project);
+      const source = project ? project.source : projectFileDirectory;
+      const samples = canEditResults ? Object.entries(sampleMetaDict).flatMap(([runId, entries]) =>
+        Object.entries(entries).map(([name, { sample }]) => ({
+          runId, name, label: sample.id, run: sample.runId, barcode: sample.barcode, pipeline: sample.analysis?.pipeline,
+          status: sample.martiStatus, analysisDate: sample.analysisDate, folder: sample.resultDirectory,
+          folderLabel: source ? path.relative(source, sample.resultDirectory) || '.' : sample.resultDirectory,
+          selected: Boolean(project?.results.has(sample.resultDirectory))
+        }))) : [];
+      const loaded = new Set(samples.map(sample => sample.folder));
+      const unavailableCount = project && canEditResults
+        ? Array.from(project.results).filter(directory => !loaded.has(directory)).length : 0;
+      callback({ canSave: Boolean(source), canEditResults, samples, unavailableCount, revision: project ? projectRevision(project) : null,
+        description: project?.description || '' });
+    } catch (error) {
+      callback({ error: error.message });
+    }
+  });
+
+  socket.on('project-create', (request, callback) => {
+    if (typeof callback !== 'function') return;
+    if (restrictedMode || !socket.rooms.has(request?.clientId)) {
+      return callback({ error: 'Project creation is unavailable.' });
+    }
+    try {
+      const { name, description } = projectDetailsFromRequest(request);
+      if (!projectFileDirectory) throw new Error('Configure a MARTi output folder before creating projects.');
+      const results = loadedProjectResults(request.samples);
+      if (!results.size) throw new Error('Select at least one sample.');
+      const definition = { description, results: Array.from(results, directory => path.relative(projectFileDirectory, directory) || '.') };
+      addProjectToFile(projectFileDirectory, name, definition);
+      projectsDatabase[name] = { source: projectFileDirectory, definition, description, results,
+        runs: [], samples: [], directories: [], sampleGroups: [], heatmapTaxaPresets: null };
+      publishProjectChange(null, name);
+      callback({ project: name, projects: listProjects() });
+      socket.broadcast.emit('projects-updated', { project: name });
+    } catch (error) {
+      callback({ error: error.message });
+    }
+  });
+
+  socket.on('project-update', (request, callback) => {
+    if (typeof callback !== 'function') return;
+    if (restrictedMode || !socket.rooms.has(request?.clientId)) {
+      return callback({ error: 'Project editing is unavailable.' });
+    }
+    try {
+      const previous = request.project;
+      const project = projectForManagement(previous, request.revision || null);
+      const { name, description } = projectDetailsFromRequest(request, previous);
+      const definition = { ...project.definition, description };
+      let results = project.results;
+      if (projectUsesResultList(project)) {
+        results = loadedProjectResults(request.samples);
+        const loaded = new Set(Object.values(sampleMetaDict).flatMap(entries =>
+          Object.values(entries).map(entry => entry.sample.resultDirectory)));
+        for (const directory of project.results) {
+          if (!loaded.has(directory)) results.add(directory);
+        }
+        definition.results = Array.from(results, directory => path.relative(project.source, directory) || '.');
+      }
+      const defaultSources = Array.from(projectDefaultSources).filter(([, value]) => value === previous).map(([source]) => source);
+      changeProjectInFiles(project.source, defaultSources, previous, project.definition, name, definition);
+      const replacement = { ...project, description, definition, results };
+      if (previous !== name) {
+        const entries = Object.entries(projectsDatabase).map(([key, value]) => key === previous ? [name, replacement] : [key, value]);
+        projectsDatabase = Object.assign(Object.create(null), Object.fromEntries(entries));
+      } else {
+        projectsDatabase[name] = replacement;
+      }
+      publishProjectChange(previous, name);
+      callback({ previous, project: name, projects: listProjects() });
+      socket.broadcast.emit('projects-updated', { previous, project: name });
+    } catch (error) {
+      callback({ error: error.message });
+    }
+  });
+
+  socket.on('project-remove', (request, callback) => {
+    if (typeof callback !== 'function') return;
+    if (restrictedMode || !socket.rooms.has(request?.clientId)) {
+      return callback({ error: 'Project removal is unavailable.' });
+    }
+    try {
+      const previous = request.project;
+      const project = projectForManagement(previous, request.revision || null);
+      const defaultSources = Array.from(projectDefaultSources).filter(([, value]) => value === previous).map(([source]) => source);
+      changeProjectInFiles(project.source, defaultSources, previous, project.definition, null);
+      delete projectsDatabase[previous];
+      publishProjectChange(previous, null);
+      callback({ previous, project: null, projects: listProjects() });
+      socket.broadcast.emit('projects-updated', { previous, project: null });
+    } catch (error) {
+      callback({ error: error.message });
+    }
+  });
+
+  socket.on('browse-project-request', (request, callback) => {
+    const client = clientData[request?.clientId];
+    if (typeof callback !== 'function' || !client) return;
+    if (projectsEnabled && !projectsDatabase[request.project]) {
+      callback({ error: 'Project is unavailable.' });
+      return;
+    }
+    client.project = projectsEnabled ? request.project : '';
+    callback({ project: client.project });
+  });
+
+  socket.on('meta-request', request => {
+    const id = request.clientId;
+    if (!clientData[id]) return;
+    const samples = {};
+    for (const { runId, name } of samplesListedFor(id)) {
+      if (!samples[runId]) samples[runId] = Object.create(null);
+      samples[runId][name] = sampleMetaDict[runId][name];
+    }
+    io.to(id).emit('meta-response', samples, clientData[id].project || '');
+  });
 
   socket.on('heatmap-taxa-presets-request', (request, callback) => {
     if (typeof callback !== 'function') return;
@@ -1253,44 +1595,46 @@ io.on('connect', function(socket){
       callback({ presets: null });
       return;
     }
-    const project = client.project || defaultProject;
-    const config = project && Object.prototype.hasOwnProperty.call(projectsDatabase, project) ?
-      projectsDatabase[project] : null;
-    callback({
-      presets: config ? config.heatmapTaxaPresets : null,
-      error: config ? config.heatmapTaxaPresetsError : null
-    });
+    const projects = comparisonProjects(client);
+    if (projects.length > 1) {
+      callback({ presets: projects.flatMap(project =>
+        (projectsDatabase[project]?.heatmapTaxaPresets || []).map(preset => ({
+          ...preset, id: 'project-' + encodeURIComponent(JSON.stringify([project, preset.id])),
+          name: project + ' — ' + preset.name
+        }))) });
+      return;
+    }
+    const config = projectsDatabase[projects[0]];
+    callback({ presets: config?.heatmapTaxaPresets ?? null, error: config?.heatmapTaxaPresetsError });
   });
 
   socket.on('compare-sample-groups-request', (request, callback) => {
     if (typeof callback !== 'function') return;
     const client = request && clientData[request.clientId];
-    if (!client) {
-      callback({ groups: [] });
-      return;
-    }
-    const project = client.project || defaultProject;
-    const config = project && Object.prototype.hasOwnProperty.call(projectsDatabase, project) ?
-      projectsDatabase[project] : null;
-    callback({
-      groups: config ? config.sampleGroups : [],
-      error: config ? config.sampleGroupsError : null
-    });
+    const projects = client ? comparisonProjects(client) : [];
+    const config = projects.length === 1 ? projectsDatabase[projects[0]] : null;
+    const groups = config ? client.selectedCompareSamples.flatMap(sample => {
+      const metadata = sampleMetaDict[sample.runId]?.[sample.name]?.sample;
+      return config.sampleGroups.filter(entry => entry.runId === metadata?.pathRunName &&
+        entry.sampleId === sample.name).map(entry => ({ ...entry, runId: sample.runId }));
+    }) : [];
+    callback({ groups, error: config?.sampleGroupsError });
   });
 
-  function sampleFilterTrees(samples, clientId) {
+  function sampleFilterTrees(samples, clientId, allLoaded = false) {
     const client = clientData[clientId];
     if (!client) return [];
     const project = client.project || defaultProject;
     const config = projectsEnabled ? projectsDatabase[project] : null;
-    if (projectsEnabled && !config) return [];
+    if (projectsEnabled && !config && !allLoaded) return [];
     const roots = [];
     for (const sample of samples) {
       if (!sample || typeof sample.runId !== 'string' || typeof sample.name !== 'string') continue;
       const metadata = sampleMetaDict[sample.runId] && sampleMetaDict[sample.runId][sample.name];
       if (!metadata) continue;
-      if (config && !config.runs.includes(sample.runId) && !config.samples.includes(sample.name) &&
-          !config.directories.includes(metadata.sample.dir)) continue;
+      const inComparison = client.selectedCompareSamples.some(item =>
+        item.runId === sample.runId && item.name === sample.name);
+      if (!allLoaded && !inComparison && !projectContains(config, metadata.sample, sample.name)) continue;
       const trees = sampleTreeDict[sample.runId] && sampleTreeDict[sample.runId][sample.name];
       if (!trees) continue;
       const lca = Object.keys(trees).filter(key => /^lca_\d+(\.\d+)?$/.test(key))
@@ -1306,7 +1650,8 @@ io.on('connect', function(socket){
     if (typeof callback !== 'function') return;
     const query = String(request && request.query || '').trim().slice(0, 100);
     const samples = request && Array.isArray(request.samples) ? request.samples : [];
-    callback({ suggestions: suggestTaxa(sampleFilterTrees(samples, request && request.clientId)
+    const allLoaded = request?.scope === 'project-creation' && !restrictedMode && socket.rooms.has(request.clientId);
+    callback({ suggestions: suggestTaxa(sampleFilterTrees(samples, request && request.clientId, allLoaded)
       .map(sample => sample.tree), query) });
   });
 
@@ -1320,7 +1665,8 @@ io.on('connect', function(socket){
     }
 
     const matches = [];
-    for (const sample of sampleFilterTrees(samples, request && request.clientId)) {
+    const allLoaded = request?.scope === 'project-creation' && !restrictedMode && socket.rooms.has(request.clientId);
+    for (const sample of sampleFilterTrees(samples, request && request.clientId, allLoaded)) {
       if (sampleHasTaxon(sample.tree, taxonId)) {
         matches.push({ runId: sample.runId, name: sample.name });
       }
@@ -1343,7 +1689,7 @@ io.on('connect', function(socket){
     var idFileContent={};
       if (sampleMetaDict[runId]) {
         dir = sampleMetaDict[runId][sampleId]["sample"]["dir"];
-        var idFilePath = dir + "/" + runId + "/ids.json";
+        var idFilePath = path.join(dir, sampleMetaDict[runId][sampleId].sample.pathRunName, "ids.json");
 
         if (fsExtra.existsSync(idFilePath)) {
           idFileContentTemp = fsExtra.readFileSync(idFilePath);
@@ -1419,7 +1765,12 @@ io.on('connect', function(socket){
     var id = request.clientId;
     scanMinKNOWRunDirectory();
     serverOptions.processes = engineOptionsObject.processes;
-    io.to(id).emit('default-server-options-response', serverOptions);
+    io.to(id).emit('default-server-options-response', {
+      ...serverOptions,
+      MARTiSampleDirectory: [...startupDirectories, ...Array.from(sampleWatchDirectories.values())
+        .filter(folder => folder.sources.has(guiFolderSource) && !folder.sources.has(startupFolderSource))
+        .map(folder => folder.directory)]
+    });
     console.log(`[${new Date().toLocaleString()}][${id}] Default server options sent`);
   });
 
@@ -1438,19 +1789,15 @@ io.on('connect', function(socket){
         });
   });
 
-  socket.on('selected-compare-samples', samples => {
-      var id = samples.clientId;
-      var samples = samples.data;
-      clientData[id].selectedCompareSamples = samples;
-      io.to(id).emit('current-compare-samples-response', clientData[id].selectedCompareSamples);
-      io.to(id).emit('abundance-options-response', {
-        page: 'compare',
-        lcas: commonAvailableLcas(clientData[id].selectedCompareSamples)
-      });
-      var sampleNames = [];
-      for (const sample of samples) {
-        sampleNames.push(sample.name);
-      }
+  socket.on('selected-compare-samples', request => {
+    const id = request.clientId;
+    if (!clientData[id]) return;
+    clientData[id].selectedCompareSamples = request.data;
+    clientData[id].comparisonRevision = request.revision;
+    sendComparison(id);
+    io.to(id).emit('abundance-options-response', {
+      page: 'compare', lcas: compareAvailableLcas(clientData[id].selectedCompareSamples)
+    });
   });
 
   socket.on('current-dashboard-sample-request', request => {
@@ -1460,7 +1807,7 @@ io.on('connect', function(socket){
 
   socket.on('current-compare-samples-request', request => {
       var id = request.clientId;
-      io.to(id).emit('current-compare-samples-response', clientData[id].selectedCompareSamples);
+      sendComparison(id);
   });
 
   socket.on('abundance-options-request', request => {
@@ -1471,7 +1818,7 @@ io.on('connect', function(socket){
       : [clientData[id].selectedDashboardSample];
     io.to(id).emit('abundance-options-response', {
       page: request.page,
-      lcas: commonAvailableLcas(samples)
+      lcas: request.page === 'compare' ? compareAvailableLcas(samples) : commonAvailableLcas(samples)
     });
   });
 

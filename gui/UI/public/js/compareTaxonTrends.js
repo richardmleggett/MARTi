@@ -112,7 +112,7 @@ function compareTaxonTrendsShowTooltip(points, event) {
   points.slice(0, 5).forEach(function(point) {
     var row = $('<div class="compareTaxonTrendsTooltipRow"></div>').appendTo(tooltip);
     $('<strong></strong>').text(point.label).appendTo(row);
-    $('<div></div>').text('Run: ' + point.runId).appendTo(row);
+    $('<div></div>').text('Run: ' + compareResultRunLabel(point.runId, point.sampleId)).appendTo(row);
     if (point.date) $('<div></div>').text('Date: ' + point.date).appendTo(row);
     if (point.location) $('<div></div>').text('Location: ' + point.location).appendTo(row);
     if (point.series && point.series !== 'All samples') $('<div></div>').text('Series: ' + point.series).appendTo(row);
@@ -270,7 +270,7 @@ function renderCompareTaxonTrends(data) {
     parsed.ids.forEach(function(id) {
       var cell = cells.cells[id];
       rows.push({ taxonId: id, taxonName: presetNames[id] || cell.name, sampleId: sample.pathName,
-        runId: sample.pathRun, label: compareSampleDisplayName(sample.pathRun, sample.pathName, sample.id),
+        runId: sample.pathRun, label: compareSampleDisplayNameById(sample.pathRun, sample.pathName),
         date: date, location: compareSampleMetadataGroup(sample, 'location'),
         replicateId: sample.metadatafile && sample.metadatafile.replicateId, index: index,
         series: series, count: cell.value, denominator: cells.denominator,

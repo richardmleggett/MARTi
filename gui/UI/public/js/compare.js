@@ -22,8 +22,13 @@ function refreshCompareSampleLabels() {
   if (typeof renderCompareUpSet === 'function') renderCompareUpSet();
 }
 
-function initialiseComparePage() {
+var compareControlsByScope = new Map();
 
+function initialiseComparePage() {
+  var scope = compareSettingsScope();
+  var controls = compareControlsByScope.get(scope) || {};
+  compareControlsByScope.set(scope, controls);
+  compareTreeDataGlobal = [];
   socket.emit('abundance-options-request', { clientId: uuid, page: 'compare' });
 
 
@@ -98,11 +103,13 @@ function initialiseComparePage() {
   });
 
 
-  plotLevelSelectedCompareText = "Read count";
-  plotLevelSelectedCompareId = "read";
+  plotLevelSelectedCompareId = controls.units || "read";
+  plotLevelSelectedCompareText = $('#plotLevelSelectorMenu a.rank').filter(function() {
+    return $(this).data('id') === plotLevelSelectedCompareId;
+  }).text() || 'Read count';
   plotLevelSelectorChanged = true;
   plotLevelSelectedCompareTooltipPrefix = plotLevelSelectorDashboardObject[plotLevelSelectedCompareId].prefix;
-  plotLevelSelectedCompareTreeName = "tree";
+  plotLevelSelectedCompareTreeName = plotLevelSelectorDashboardObject[plotLevelSelectedCompareId].treeName;
 
   $('#plotLevelSelectorCompare').text(plotLevelSelectedCompareText);
 
@@ -117,6 +124,7 @@ function initialiseComparePage() {
             $('#plotLevelSelectorMenu a.rank').removeClass('active');
             plotLevelSelectedCompareText = this.textContent;
             plotLevelSelectedCompareId = $(this).data('id');
+            controls.units = plotLevelSelectedCompareId;
             $('#plotLevelSelectorCompare').text(plotLevelSelectedCompareText);
             $(this).addClass('active');
             plotLevelSelectedCompareTooltipPrefix = plotLevelSelectorDashboardObject[plotLevelSelectedCompareId].prefix;
@@ -133,7 +141,7 @@ function initialiseComparePage() {
 
 
   compareSampleOrderLoad();
-  sampleOrdertype = manualSortCompareSamplePaths.length ? "Manual" : "ID asc";
+  sampleOrdertype = controls.order || (manualSortCompareSamplePaths.length ? "Manual" : "ID asc");
 
   $('#sampleOrderCompareButton').text(sampleOrdertype);
   $('#sampleOrderCompareMenu a.rank:contains(' + sampleOrdertype + ')').addClass("active");
@@ -146,6 +154,7 @@ function initialiseComparePage() {
               $('#sampleOrderCompareMenu a.rank').removeClass('active');
               $(this).addClass('active');
               sampleOrdertype = this.textContent;
+              controls.order = sampleOrdertype;
               $('#sampleOrderCompareButton').text(sampleOrdertype);
               refreshCompareSampleOrder();
           }
@@ -211,6 +220,7 @@ function initialiseComparePage() {
 
         $('#sampleOrderCompareMenu a.rank').removeClass('active');
         sampleOrdertype = "Manual";
+        controls.order = sampleOrdertype;
         $('#sampleOrderCompareMenu a.rank:contains(' + sampleOrdertype + ')').addClass("active");
         $('#sampleOrderCompareButton').text(sampleOrdertype);
         refreshCompareSampleOrder();
@@ -844,9 +854,9 @@ selectedCompareMetaDataArray.sort(function(x, y){
 
 } else if (sampleOrdertype == "Run asc"){
 selectedCompareMetaDataArray.sort(function(x, y){
-  var result = d3.ascending(x.runId, y.runId);
+  var result = d3.ascending(x.displayRunId || x.runId, y.displayRunId || y.runId);
   if (result === 0) {
-    result = d3.ascending(x.id, x.id);
+    result = d3.ascending(x.id, y.id);
   }
 return result;
  // return d3.ascending(x.runId, y.runId);
@@ -859,9 +869,9 @@ return result;
   };
 } else if (sampleOrdertype == "Run desc"){
 selectedCompareMetaDataArray.sort(function(x, y){
-  var result = d3.descending(x.runId, y.runId);
+  var result = d3.descending(x.displayRunId || x.runId, y.displayRunId || y.runId);
   if (result === 0) {
-    result = d3.descending(x.id, x.id);
+    result = d3.descending(x.id, y.id);
   }
 return result;
  // return d3.descending(x.runId, y.runId);
@@ -1143,17 +1153,19 @@ function updateCompareSampleNameList(names) {
     .attr('hidden', 'hidden')
     .html('<i class="fas fa-undo" aria-hidden="true"></i>');
 
+  newRows.append('td').attr('class', 'compareSampleProject');
   compareSampleList.exit().remove();
   compareSampleList = d3.select('#compareSampleNameList').selectAll('tr');
   compareSampleList
     .attr('data-id', function(d) { return d.id; })
-    .attr('data-run', function(d) { return d.runId; })
+    .attr('data-run', function(d) { return d.displayRunId || d.runId; })
+    .attr('data-project', function(d) { return d.project || ''; })
     .attr('data-pathname', function(d) { return d.pathName; })
     .attr('data-pathrun', function(d) { return d.pathRun; });
   compareSampleList.select('.compareSampleAliasInput')
     .attr('placeholder', function(d) { return d.id; })
     .attr('title', function(d) { return 'Shared name: ' + d.id; })
-    .attr('aria-label', function(d) { return 'Browser name for ' + d.id + ' in run ' + d.runId; })
+    .attr('aria-label', function(d) { return 'Browser name for ' + d.id + ' in run ' + (d.displayRunId || d.runId); })
     .each(function(d) {
       if (document.activeElement !== this) {
         this.value = compareSampleNames[compareSampleOrderKey(d.pathRun, d.pathName)] || '';
@@ -1180,12 +1192,15 @@ function updateCompareSampleNameList(names) {
 
             });
   compareSampleList.select('.compareSampleRun')
-    .text(function(d) { return d.runId; })
-    .attr('title', function(d) { return d.runId; });
+    .text(function(d) { return d.displayRunId || d.runId; })
+    .attr('title', function(d) { return d.displayRunId || d.runId; });
+  compareSampleList.select('.compareSampleProject')
+    .text(function(d) { return d.project || '—'; })
+    .attr('title', function(d) { return (d.projects || []).join(', '); });
   compareSampleList.select('.compareSampleBarcode')
     .text(function(d) { return formatBarcodeLabel(d.barcode); });
   compareSampleList.select('.compareSampleGroupInput')
-    .attr('aria-label', function(d) { return 'Group for ' + d.id + ' in run ' + d.runId; })
+    .attr('aria-label', function(d) { return 'Group for ' + d.id + ' in run ' + (d.displayRunId || d.runId); })
     .each(function(d) {
       if (document.activeElement !== this) this.value = compareSampleGroupValue(d.pathRun, d.pathName);
     });
@@ -1882,10 +1897,11 @@ function generateCompareAmrCsv(data) {
 socket.on('abundance-options-response', function(data) {
   if (data.page !== 'compare' || currentPage !== 'Compare') return;
   var previous = lcaAbundanceCompare;
-  lcaAbundanceCompare = updateMinimumAbundanceButtons(
+  var availableCutoff = updateMinimumAbundanceButtons(
     '#minimumAbundanceButtonCompare', data.lcas, lcaAbundanceCompareUnformatted
   );
-  if (!lcaAbundanceCompare) return;
+  if (!availableCutoff) return;
+  lcaAbundanceCompare = availableCutoff;
   lcaAbundanceCompareUnformatted = $('#minimumAbundanceButtonCompare>button.active').text();
   if (previous !== lcaAbundanceCompare) {
     socket.emit('compare-tree-request', { clientId: uuid, lca: 'lca_' + lcaAbundanceCompare });

@@ -8,14 +8,38 @@ var compareProjectGroups = {};
 var compareSampleNames = {};
 var manualSortCompareSamplePaths = [];
 
+function compareSettingsScope() {
+  return typeof compareProjectScope === 'function' ? compareProjectScope() : (clientProject || 'default');
+}
+
+function legacyCompareResultKeys() {
+  var keys = new Map();
+  if (typeof selectedCompareMetaDataArray !== 'undefined') selectedCompareMetaDataArray.forEach(function(sample) {
+    if (sample.pathRunName && !sample.legacyRunAmbiguous) {
+      keys.set(compareSampleOrderKey(sample.pathRunName, sample.pathName),
+        compareSampleOrderKey(sample.pathRun, sample.pathName));
+    }
+  });
+  return keys;
+}
+
+function migrateComparePreferences(preferences) {
+  legacyCompareResultKeys().forEach(function(key, legacyKey) {
+    if (!Object.prototype.hasOwnProperty.call(preferences, legacyKey) || key === legacyKey) return;
+    if (!Object.prototype.hasOwnProperty.call(preferences, key)) preferences[key] = preferences[legacyKey];
+    delete preferences[legacyKey];
+  });
+  return preferences;
+}
+
 function compareSampleNamesStorageKey() {
-  return 'martiCompareSampleNames:' + (clientProject || 'default');
+  return 'martiCompareSampleNames:' + compareSettingsScope();
 }
 
 function compareSampleNamesLoad() {
   try {
     var saved = JSON.parse(localStorage.getItem(compareSampleNamesStorageKey()) || '{}');
-    compareSampleNames = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+    compareSampleNames = saved && typeof saved === 'object' && !Array.isArray(saved) ? migrateComparePreferences(saved) : {};
   } catch (_) {
     compareSampleNames = {};
   }
@@ -31,7 +55,9 @@ function compareSampleDisplayNameById(runId, id) {
   var sample = samples.find(function(entry) {
     return String(entry.runId) === String(runId) && (entry.id === id || entry.pathName === id);
   });
-  return sample ? compareSampleDisplayName(sample.pathRun, sample.pathName, sample.id) : id;
+  if (!sample) return id;
+  var name = compareSampleDisplayName(sample.pathRun, sample.pathName, sample.id);
+  return sample.project && compareSettingsScope().startsWith('mixed:') ? name + ' [' + sample.project + ']' : name;
 }
 
 function compareSampleDisplayNameHtml(runId, id) {
@@ -58,13 +84,18 @@ function compareSampleOrderKey(runId, sampleName) {
 }
 
 function compareSampleOrderStorageKey() {
-  return 'martiCompareSampleOrder:' + (clientProject || 'default');
+  return 'martiCompareSampleOrder:' + compareSettingsScope();
 }
 
 function compareSampleOrderLoad() {
   try {
     var saved = JSON.parse(localStorage.getItem(compareSampleOrderStorageKey()) || '[]');
     var seen = new Set();
+    var legacy = legacyCompareResultKeys();
+    if (Array.isArray(saved)) saved = saved.map(function(pair) {
+      var replacement = JSON.stringify(pair);
+      return legacy.has(replacement) ? JSON.parse(legacy.get(replacement)) : pair;
+    });
     manualSortCompareSamplePaths = Array.isArray(saved) ? saved.filter(function(sample) {
       if (!Array.isArray(sample) || sample.length !== 2) return false;
       if (typeof sample[0] !== 'string' || typeof sample[1] !== 'string') return false;
@@ -140,13 +171,13 @@ function compareSampleGroupKey(runId, sampleName) {
 }
 
 function compareSampleGroupsStorageKey() {
-  return 'martiCompareOrdinationGroups:' + (clientProject || 'default');
+  return 'martiCompareOrdinationGroups:' + compareSettingsScope();
 }
 
 function compareSampleGroupsLoad() {
   try {
     var saved = JSON.parse(localStorage.getItem(compareSampleGroupsStorageKey()) || '{}');
-    compareSampleGroups = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+    compareSampleGroups = saved && typeof saved === 'object' && !Array.isArray(saved) ? migrateComparePreferences(saved) : {};
   } catch (_) {
     compareSampleGroups = {};
   }
@@ -322,13 +353,17 @@ function compareSampleGroupCompare(a, b, descending) {
 
 function updateCompareSampleSummary() {
   var names = [];
+  var projects = new Set();
   $('#compareSampleNameList tr').each(function () {
     var name = compareSampleDisplayName(this.getAttribute('data-pathrun'),
       this.getAttribute('data-pathname'), $(this).attr('data-id'));
     var run = $(this).attr('data-run');
-    names.push(run ? name + ' (' + run + ')' : name);
+    var project = $(this).attr('data-project');
+    if (project) projects.add(project);
+    names.push(name + (run ? ' (' + run + ')' : '') + (project ? ' [' + project + ']' : ''));
   });
-  $('#compareSamplesCount').text(names.length + (names.length === 1 ? ' sample' : ' samples'));
+  $('#compareSamplesCount').text(names.length + (names.length === 1 ? ' sample' : ' samples') +
+    (projects.size ? ' across ' + projects.size + (projects.size === 1 ? ' project' : ' projects') : ''));
   $('#compareSamplesNames').text(names.join(' · '));
   $('#compareSamplesOrder').text('Order: ' + (sampleOrdertype || 'ID asc'));
 }
@@ -373,9 +408,9 @@ function initialiseCompareViews() {
   compareSampleGroupsLoad();
   compareSampleNamesLoad();
   if (typeof uuid === 'string' && uuid) {
-    var requestedProject = clientProject;
+    var requestedScope = compareSettingsScope();
     socket.emit('compare-sample-groups-request', { clientId: uuid }, function(response) {
-      if (clientProject !== requestedProject || currentPage !== 'Compare') return;
+      if (compareSettingsScope() !== requestedScope || currentPage !== 'Compare') return;
       loadCompareProjectGroups(response && response.groups);
       $('#compareGroupsStatus').text(response && response.error ?
         'Project groups could not be loaded: ' + response.error : '');

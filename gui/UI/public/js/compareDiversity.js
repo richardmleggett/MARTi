@@ -171,7 +171,7 @@ function compareDiversityGroupRows(points, groupValue, displayName) {
     if (!name) {
       var display = displayName(metadata);
       rows.push({ label: 'Ungrouped · ' + display + (ungroupedNames[display] > 1 ?
-        ' · ' + metadata.runId : ''), kind: 'sample', members: [point] });
+        ' · ' + (metadata.displayRunId || metadata.runId) : ''), kind: 'sample', members: [point] });
     } else {
       if (!assigned.has(name)) {
         var row = { label: name, kind: 'group', members: [] };
@@ -216,9 +216,8 @@ function compareDiversityShowTooltip(point, clientX, clientY) {
   var result = metric === 'rarefied' ? point.record.readResult : point.record.result;
   var nLabel = metric === 'rarefied' || compareDiversityUnit() === 'reads'
     ? 'Reads in included taxa (N)' : 'Bases in included taxa (N, bp)';
-  $('<strong></strong>').text(compareSampleDisplayName(point.record.metadata.pathRun,
-    point.record.metadata.pathName, point.record.metadata.id)).appendTo(tooltip);
-  $('<div></div>').text('Run: ' + point.record.metadata.runId).appendTo(tooltip);
+  $('<strong></strong>').text(compareSampleDisplayNameById(point.record.metadata.pathRun, point.record.metadata.pathName)).appendTo(tooltip);
+  $('<div></div>').text('Run: ' + (point.record.metadata.displayRunId || point.record.metadata.runId)).appendTo(tooltip);
   $('<div></div>').text(detail.label + ': ' + compareDiversityNumber(point.value, detail.decimals)).appendTo(tooltip);
   $('<div></div>').text(nLabel + ': ' + thousandsSeparators(result.N)).appendTo(tooltip);
   if (metric === 'rarefied') {
@@ -253,7 +252,7 @@ function compareDiversityCurrentGroupRows(metric, order) {
     return { record: record, value: compareDiversityMetricValue(record, metric) };
   });
   var rows = compareDiversityGroupRows(points, compareSampleGroupValue, function(metadata) {
-    return compareSampleDisplayName(metadata.pathRun, metadata.pathName, metadata.id);
+    return compareSampleDisplayNameById(metadata.pathRun, metadata.pathName);
   });
   return compareDiversitySortPlotRows(rows, order);
 }
@@ -368,8 +367,7 @@ function renderCompareDiversityPlot() {
         .attr('stroke', '#526daf').attr('stroke-width', 1)
         .attr('tabindex', 0).attr('role', 'img')
         .attr('aria-label', function(point) {
-          return compareSampleDisplayName(point.record.metadata.pathRun, point.record.metadata.pathName,
-            point.record.metadata.id) + ', ' + detail.label + ' ' + compareDiversityNumber(point.value, detail.decimals);
+          return compareSampleDisplayNameById(point.record.metadata.pathRun, point.record.metadata.pathName) + ', ' + detail.label + ' ' + compareDiversityNumber(point.value, detail.decimals);
         })
         .on('mouseenter', function(point) {
           d3.event.stopPropagation();
@@ -422,8 +420,7 @@ function renderCompareDiversityPlot() {
 
   var names = {};
   rows.forEach(function (point) {
-    var name = compareSampleDisplayName(point.record.metadata.pathRun,
-      point.record.metadata.pathName, point.record.metadata.id);
+    var name = compareSampleDisplayNameById(point.record.metadata.pathRun, point.record.metadata.pathName);
     names[name] = (names[name] || 0) + 1;
   });
   var groups = svg.selectAll('.diversitySample').data(rows).enter().append('g').attr('class', 'diversitySample')
@@ -435,10 +432,9 @@ function renderCompareDiversityPlot() {
   groups.append('text').attr('x', left - 12).attr('y', 4).attr('text-anchor', 'end')
     .style('fill', '#3a3b45').style('font-size', '12px')
     .text(function (point) {
-      var name = compareSampleDisplayName(point.record.metadata.pathRun,
-        point.record.metadata.pathName, point.record.metadata.id);
+      var name = compareSampleDisplayNameById(point.record.metadata.pathRun, point.record.metadata.pathName);
       var label = name + (names[name] > 1
-        ? ' · ' + point.record.metadata.runId : '');
+        ? ' · ' + (point.record.metadata.displayRunId || point.record.metadata.runId) : '');
       return label.length > 34 ? label.slice(0, 31) + '…' : label;
     });
   groups.filter(function (point) { return point.value != null && isFinite(point.value); })
@@ -446,8 +442,7 @@ function renderCompareDiversityPlot() {
     .attr('class', 'compareDiversityPoint')
     .attr('tabindex', 0).attr('role', 'img')
     .attr('aria-label', function (point) {
-      return compareSampleDisplayName(point.record.metadata.pathRun,
-        point.record.metadata.pathName, point.record.metadata.id) + ', run ' + point.record.metadata.runId + ', ' + detail.label +
+      return compareSampleDisplayNameById(point.record.metadata.pathRun, point.record.metadata.pathName) + ', run ' + point.record.metadata.runId + ', ' + detail.label +
         ' ' + compareDiversityNumber(point.value, detail.decimals);
     })
     .attr('fill', '#4e73df').attr('stroke', '#284fad').attr('stroke-width', 1);
@@ -535,8 +530,7 @@ function updateCompareDiversityTable(samples) {
   if (depth <= 0 && $('#compareDiversityPlotMetric').val() === 'rarefied') $('#compareDiversityPlotMetric').val('richness');
   compareDiversityRows = compareDiversityRecords.map(function (record) {
     var d = record.result;
-    return [compareSampleDisplayName(record.metadata.pathRun, record.metadata.pathName,
-      record.metadata.id), record.metadata.runId, compareDiversityTableCell(d.N, 0),
+    return [compareSampleDisplayNameById(record.metadata.pathRun, record.metadata.pathName), record.metadata.displayRunId || record.metadata.runId, compareDiversityTableCell(d.N, 0),
       compareDiversityTableCell(d.S, 0),
       compareDiversityTableCell(depth > 0 ? martiRarefiedRichness(record.readResult.counts, depth) : null, 2),
       compareDiversityTableCell(d.shannon, 3), compareDiversityTableCell(d.pielou, 3),

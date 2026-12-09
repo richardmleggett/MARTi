@@ -33,23 +33,29 @@ function sampleSearchSuggestionQuery(draft) {
     : { type: 'all', value: draft };
 }
 
-function sampleSearchLocalSuggestions(draft) {
+function sampleSearchLocalSuggestions(draft, samples) {
   var query = sampleSearchSuggestionQuery(draft);
   if (!['all', 'run', 'pipeline'].includes(query.type) ||
-      (query.type === 'all' && query.value.length < 2) || !samplePageDataTable) return [];
+      (query.type === 'all' && query.value.length < 2)) return [];
+  if (!samples) {
+    if (!samplePageDataTable) return [];
+    samples = samplePageDataTable.rows().data().toArray().map(function(row) {
+      return { run: row[2], pipeline: row[7] };
+    });
+  }
   var lower = query.value.toLowerCase();
   var seen = new Set();
   var suggestions = [];
-  samplePageDataTable.rows().data().toArray().forEach(function(row) {
+  samples.forEach(function(sample) {
     if (query.type !== 'pipeline') {
-      var runName = String(row[2] == null ? '' : row[2]);
+      var runName = String(sample.run == null ? '' : sample.run);
       if (runName && runName.toLowerCase().includes(lower) && !seen.has('run:' + runName)) {
         seen.add('run:' + runName);
         suggestions.push({ type: 'run', value: runName, label: runName, detail: 'Run' });
       }
     }
     if (query.type === 'pipeline') {
-      var pipelineName = String(row[7] == null ? '' : row[7]);
+      var pipelineName = String(sample.pipeline == null ? '' : sample.pipeline);
       if (pipelineName && pipelineName.toLowerCase().includes(lower) && !seen.has('pipeline:' + pipelineName)) {
         seen.add('pipeline:' + pipelineName);
         suggestions.push({ type: 'pipeline', value: pipelineName,
@@ -66,11 +72,8 @@ function sampleSearchLocalSuggestions(draft) {
 }
 
 function sampleSearchBarcodeMatches(query, barcode) {
-  var requestedCode = /^(?:bc)?0*(\d+)$/i.exec(query.trim());
-  if (requestedCode) {
-    var sampleCode = /^(?:bc)?0*(\d+)$/i.exec(String(barcode == null ? '' : barcode).trim());
-    return !!sampleCode && Number(sampleCode[1]) === Number(requestedCode[1]);
-  }
+  var requestedCode = sampleBarcodeNumber(query);
+  if (requestedCode !== null) return sampleBarcodeNumber(barcode) === requestedCode;
   return formatBarcodeLabel(barcode).toLowerCase().includes(query.trim().toLowerCase());
 }
 
@@ -150,6 +153,7 @@ function renderSampleTaxonSuggestions() {
 }
 
 function requestSampleTaxonSuggestions() {
+  if (currentPage !== 'Samples' || !$('#sampleSearchInput').length) return;
   var draft = $('#sampleSearchInput').val().trim();
   var localSuggestions = sampleSearchLocalSuggestions(draft);
   sampleSearchSuggestions = localSuggestions;
@@ -203,6 +207,7 @@ function drawSampleSearch() {
   $('#samplePageDataTable thead>tr').children(':first-child').removeClass('checkSelected');
   $('#sampleSearchClear').prop('hidden', !sampleSearchTokens.length && !draft);
   refreshSampleMapMarkers();
+  syncSampleComparisonChecks();
   var taxonCount = sampleSearchTokens.filter(function(token) { return token.type === 'taxon'; }).length;
   if (sampleSearchTokens.length && sampleTaxonFilterMatches.size === taxonCount) {
     var count = samplePageDataTable.rows({ search: 'applied' }).count();
@@ -243,6 +248,7 @@ function requestSampleTaxonFilters() {
 }
 
 function initialiseSamplePage() {
+initialiseSampleProjectPicker();
 exportRequestPending = false;
 mapUpdated = false;
 $('#sampleMapCard').hide();
@@ -302,10 +308,15 @@ if (!$.fn.DataTable.isDataTable('#samplePageDataTable')) {
 
   samplePageDataTable = $('#samplePageDataTable').DataTable({
     "language": {
-      "emptyTable": "No samples found.<br><br>\
-  You can specify a directory to monitor using the following command:<br>\
-  <code>marti_gui --marti /path/to/marti_output</code><br><br>\
-  For more details, visit: <a href='https://marti.readthedocs.io/en/latest/gui.html' target='_blank' style='text-decoration: underline;'>MARTi GUI Documentation</a>"
+      "emptyTable": '<div class="py-2"><p class="font-weight-bold mb-1">' +
+        (clientProject ? 'No samples loaded for this project.' : 'No samples loaded.') + '</p>' +
+        (restrictedMode ? '<p class="mb-0">Contact your MARTi administrator if you expected results here.</p>' :
+          '<p class="mb-2">' + (clientProject ?
+            'The project is still saved. Watch its output folder to load any available results.' :
+            'Add a MARTi output folder to load its sample results.') + '</p>' +
+          '<button type="button" class="btn btn-sm btn-outline-primary" data-open-watched-folders data-browse-for-results>Browse for results</button>') +
+        '</div>',
+      "zeroRecords": "No samples match your search."
     },
   "columns": [
     {
@@ -356,6 +367,7 @@ if (!$.fn.DataTable.isDataTable('#samplePageDataTable')) {
   });
 
 }
+samplePageDataTable.off('draw.martiSelection').on('draw.martiSelection', syncSampleComparisonChecks);
 samplePageDataTable.search('').draw(false);
 
 
@@ -571,6 +583,7 @@ function initialiseSampleMap(){
 
       activeSidebarIcon($("#dashboard-item"));
       currentPage = "Dashboard";
+      renderComparisonSelection();
       $("h1#pageTitle").text("Dashboard");
       $("#response").load("/dashboard.html", function(){
         $("html, body").animate({ scrollTop: "0px" });
@@ -586,19 +599,8 @@ function initialiseSampleMap(){
     var sampleName = markerTable.data('path-name');
     var runId = markerTable.data('path-run');
 
-    $(this).closest('tr').toggleClass('checkSelected');
-
-    $('#samplePageDataTable tbody tr').each(function() {
-      var rowData = samplePageDataTable.row( $(this) ).data();
-      var rowName = rowData[12];
-      var rowRun = rowData[11];
-
-      if (sampleName == rowName && runId == rowRun) {
-        $(this).closest('tr').toggleClass('checkSelected');
-      }
-    });
-
-    emitSelectedCompareSamples();
+    setComparisonSamples([{ name: sampleName, runId: runId }],
+      !isSampleInComparison(runId, sampleName));
   });
 
   map.on('popupopen', function(e) {
@@ -828,6 +830,7 @@ if ($('#sampleSearchInput').val().trim()) requestSampleTaxonSuggestions();
 
       activeSidebarIcon($("#dashboard-item"));
       currentPage = "Dashboard";
+      renderComparisonSelection();
       $("h1#pageTitle").text("Dashboard");
       $("#response").load("/dashboard.html", function(){
         $("html, body").animate({ scrollTop: "0px" });
@@ -836,32 +839,26 @@ if ($('#sampleSearchInput').val().trim()) requestSampleTaxonSuggestions();
   });
 
 
-    $('#samplePageDataTable tbody>tr').children(':not(:nth-child(2)):not(:last-child)').on('click', function() {
-      $(this).closest('tr').toggleClass('checkSelected');
-      emitSelectedCompareSamples();
-
+  $('#samplePageDataTable').off('click.martiSelection', 'tbody td:not(:nth-child(2)):not(:last-child)')
+    .on('click.martiSelection', 'tbody td:not(:nth-child(2)):not(:last-child)', function() {
+      var row = samplePageDataTable.row($(this).closest('tr')).data();
+      if (row) setComparisonSamples([{ runId: row[11], name: row[12] }], !isSampleInComparison(row[11], row[12]));
     });
-
 
   $('#samplePageDataTable thead>tr').children(':first-child')
     .off('click')
     .on('click', function(event) {
       event.stopPropagation();
   
-      if($(this).hasClass('checkSelected')){
-        $(this).removeClass('checkSelected');
-        $('#samplePageDataTable tbody>tr').removeClass('checkSelected');
-      } else {
-        $(this).addClass('checkSelected');
-        $('#samplePageDataTable tbody>tr').addClass('checkSelected');
-      }
-  
-      emitSelectedCompareSamples();
+      var selected = !$(this).hasClass('checkSelected');
+      var visible = samplePageDataTable.rows({ search: 'applied' }).data().toArray();
+      setComparisonSamples(visible.map(function(row) { return { runId: row[11], name: row[12] }; }), selected);
   });
 
 
 $('#samplePageDataTable tbody>tr').children(':last-child').on('click', function() {
     var rowData = samplePageDataTable.row( $(this).closest('tr') ).data();
+    if (!rowData) return;
     var sampleName = rowData[1];
     var runId = rowData[2];
 
@@ -891,42 +888,47 @@ $('#samplePageDataTable tbody>tr').children(':last-child').on('click', function(
 
 
 
-// function emitSelectedCompareSamples() {
-//   var selectedSamplesData = [];
-//   $('#samplePageDataTable tbody tr.checkSelected').each(function() {
-//     var rowData = samplePageDataTable.row( $(this) ).data();
-//     var selectedRowData = {
-//       name: rowData[12],
-//       runId: rowData[11]
-//     };
-//     selectedSamplesData.push(selectedRowData);
-//   });
-//
-//   socket.emit('selected-compare-samples', {
-//     clientId: uuid,
-//     data: selectedSamplesData
-//   });
-// }
+var comparisonSelectionRevision = 0;
 
-function emitSelectedCompareSamples() {
-  var selectedSamplesData = [];
-  samplePageDataTable.rows().every(function() {
-    if ($(this.node()).hasClass('checkSelected')) {
-      var rowData = this.data();
-      selectedSamplesData.push({ name: rowData[12], runId: rowData[11] });
-    }
+function isSampleInComparison(runId, name) {
+  return compareSampleObjectArray.some(function(sample) { return sample.runId === runId && sample.name === name; });
+}
+
+function setComparisonSamples(items, selected) {
+  var selection = new Map(compareSampleObjectArray.map(function(sample) {
+    return [comparisonSelectionKey(sample.runId, sample.name), sample];
+  }));
+  items.forEach(function(sample) {
+    var key = comparisonSelectionKey(sample.runId, sample.name);
+    if (!selected) selection.delete(key);
+    else if (!selection.has(key)) selection.set(key, { ...sample, project: clientProject });
   });
-
-  if(isEmpty(selectedSamplesData)) {
-    comparePageUnlocked = false;
-  } else {
-    comparePageUnlocked = true;
-  };
-
+  compareSampleObjectArray = Array.from(selection.values());
+  syncSampleComparisonChecks();
   socket.emit('selected-compare-samples', {
-    clientId: uuid,
-    data: selectedSamplesData
+    clientId: uuid, data: compareSampleObjectArray, revision: ++comparisonSelectionRevision
   });
+}
+
+function syncSampleComparisonChecks() {
+  if (currentPage !== 'Samples' || !$('#samplePageDataTable').length ||
+      !$.fn.DataTable.isDataTable('#samplePageDataTable')) return;
+  var selection = new Set(compareSampleObjectArray.map(function(sample) {
+    return comparisonSelectionKey(sample.runId, sample.name);
+  }));
+  var visible = 0, checked = 0;
+  samplePageDataTable.rows({ search: 'applied' }).every(function() {
+    var row = this.data();
+    var selected = selection.has(comparisonSelectionKey(row[11], row[12]));
+    $(this.node()).toggleClass('checkSelected', selected);
+    visible++;
+    if (selected) checked++;
+  });
+  $('#samplePageDataTable thead>tr').children(':first-child')
+    .toggleClass('checkSelected', visible > 0 && checked === visible);
+  var popup = $('.leaflet-popup .table');
+  $('#sampleMap div.leaflet-popup-content-wrapper table tr:nth-child(5)').toggleClass('checkSelected',
+    selection.has(comparisonSelectionKey(popup.data('path-run'), popup.data('path-name'))));
 }
 
 function requestExportData(lca) {
@@ -940,11 +942,11 @@ function requestExportData(lca) {
 }
 
 
-socket.on('meta-response', function(metaData) {
+socket.on('meta-response', function(metaData, project) {
   if (!metaData || typeof metaData !== "object") {
     return;
   }
-  if(currentPage=="Samples") {
+  if(currentPage=="Samples" && (project === undefined || project === clientProject)) {
     updateSampleTable(metaData);
   }
   socket.emit('current-dashboard-sample-request',{
@@ -964,6 +966,7 @@ socket.on('meta-response', function(metaData) {
 });
 
 socket.on('meta-update-available', request => {
+  if (currentPage === "Projects") scheduleMartiProjectRefresh();
   if(currentPage=="Samples") {
     socket.emit('meta-request',{
       clientId: uuid
@@ -976,7 +979,7 @@ socket.on('meta-update-available', request => {
 });
 
 socket.on('sample-taxon-filter-data-updated', function() {
-  if (currentPage !== 'Samples') return;
+  if (currentPage !== 'Samples' || !$('#sampleSearchInput').length) return;
   refreshExportCutoffOptions();
   if (sampleSearchTokens.some(function(token) { return token.type === 'taxon'; })) requestSampleTaxonFilters();
   if ($('#sampleSearchInput').val().trim()) requestSampleTaxonSuggestions();
@@ -1041,6 +1044,7 @@ socket.on('current-dashboard-sample-response', function(sample) {
 
 //   activeSidebarIcon($("#dashboard-item"));
 //   currentPage = "Dashboard";
+      renderComparisonSelection();
 //   $("h1#pageTitle").text("Dashboard");
 //   $("#response").load("/dashboard.html", function(){
 //     $("html, body").animate({ scrollTop: "0px" });
@@ -1065,70 +1069,14 @@ socket.on('sample-not-found-url-switch', function(data) {
 
 
 
-socket.on('current-compare-samples-response', function(samples) {
-
-
-  if(isEmpty(samples)) {
-    comparePageUnlocked = false;
-  } else {
-    comparePageUnlocked = true;
-  };
-
-  selectedCompareMetaDataArray = [];
-
-  var mapPopupSelected = false;
-
-  for (const sampleMetaData of sampleMetaDataArray) {
-    for (const sample of samples) {
-      if (sampleMetaData.pathName == sample.name && sampleMetaData.pathRun == sample.runId) {
-        selectedCompareMetaDataArray.push(sampleMetaData);
-
-        if(currentPage=="Samples") {
-
-          $('#samplePageDataTable tbody tr').each(function() {
-            var rowData = samplePageDataTable.row( $(this) ).data();
-            var selectedRowData = {
-              name: rowData[12],
-              runId: rowData[11]
-            };
-            if (selectedRowData.name == sample.name && selectedRowData.runId == sample.runId) {
-              $(this).addClass("checkSelected");
-            };
-          });
-
-          const allRows = $('#samplePageDataTable tbody>tr');
-          const allSelected = allRows.length > 0 && allRows.filter('.checkSelected').length === allRows.length;
-
-          const selectAllToggle = $('#samplePageDataTable thead>tr').children(':first-child');
-
-          if (allSelected) {
-            selectAllToggle.addClass('checkSelected');
-          } else {
-            selectAllToggle.removeClass('checkSelected');
-          }
-
-          if ($('.leaflet-popup').length > 0) {
-            var markerTable = $('.leaflet-popup .table');
-            if (markerTable.data('path-name') == sample.name && markerTable.data('path-run') == sample.runId) {
-              mapPopupSelected = true;
-              // $('#sampleMap div.leaflet-popup-content-wrapper table tr:nth-child(5)').addClass("checkSelected");
-            };
-          }
-
-        };
-
-      };
-    };
-  };
-
-  if (mapPopupSelected) {
-    $('#sampleMap div.leaflet-popup-content-wrapper table tr:nth-child(5)').addClass("checkSelected");
-  } else {
-    $('#sampleMap div.leaflet-popup-content-wrapper table tr:nth-child(5)').removeClass("checkSelected");
-  }
-
+socket.on('current-compare-samples-response', function(samples, metadata, revision) {
+  if (typeof revision === 'number' && revision < comparisonSelectionRevision) return;
+  compareSampleObjectArray = samples;
+  selectedCompareMetaDataArray = metadata || [];
+  comparePageUnlocked = samples.length > 0;
+  syncSampleComparisonChecks();
+  renderComparisonSelection();
   if (currentPage === 'Samples') refreshExportCutoffOptions();
-
 });
 
 var currentSampleInfoModalData;

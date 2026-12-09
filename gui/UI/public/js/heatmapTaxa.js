@@ -187,7 +187,12 @@ function renderCompareHeatmapTaxa(compareSampleData) {
 }
 
 
+var compareHeatmapSettingsByScope = new Map();
+
 function initialiseHeatmapTaxa() {
+  var scope = compareSettingsScope();
+  var selectionInput = $('#compareHmTaxaSelection')[0];
+  var controls = $('#compareHmTaxaSettingsForm').find('input, select, textarea').not('#compareHmTaxaTaxonSearch');
 
   compareHmTaxaSelectionMode = 'top';
   compareHmTaxaMaxRows = 30;
@@ -234,7 +239,7 @@ function initialiseHeatmapTaxa() {
   });
 
   function showHeatmapTaxaPresets(presets) {
-    if (!$('#compareHmTaxaSelection').length) return;
+    if ($('#compareHmTaxaSelection')[0] !== selectionInput) return;
     compareHmTaxaPresets = presets;
     $('#compareHmTaxaSelection option[data-preset]').remove();
     presets.forEach(function(preset) {
@@ -242,10 +247,38 @@ function initialiseHeatmapTaxa() {
         .attr('data-preset', 'true')
         .appendTo('#compareHmTaxaSelection');
     });
+    var saved = compareHeatmapSettingsByScope.get(scope);
+    if (!saved) return;
+    controls.each(function() {
+      if (!Object.prototype.hasOwnProperty.call(saved, this.id)) return;
+      if (this.type === 'checkbox') this.checked = saved[this.id];
+      else this.value = saved[this.id];
+    });
+    compareHmTaxaSelectionMode = selectionInput.value || 'top';
+    selectionInput.value = compareHmTaxaSelectionMode;
+    compareHmTaxaTopN = Number($('#compareHmTaxaTopN').val());
+    compareHmTaxaMaxRows = Number($('#compareHmTaxaMaxRows').val()) || 30;
+    compareHmTaxaUnclassified = $('#compareHmTaxaUnclassified').prop('checked') ? 'show' : 'hide';
+    compareHmTaxaHigherTaxaNode = $('#compareHmTaxaHigherTaxaNode').prop('checked') ? 'show' : 'hide';
+    hmTaxaMaxRectWidth = Number($('#compareHmTaxaMaxRectWidth').val());
+    compareHmTaxaRead = $('#compareHmTaxaRead').prop('checked') ? 'percent' : 'count';
+    compareHmTaxaShowValues = $('#compareHmTaxaShowValues').prop('checked');
+    compareHmTaxaGrey = $('#compareHmTaxaGrey').prop('checked') ? 'on' : 'off';
+    hmTaxaColourPalette = saved.palette || 'blue';
+    $("input[name='compareHmTaxaColour']").filter(function() { return this.value === hmTaxaColourPalette; }).prop('checked', true);
+    $('.compareHmTaxaTrafficLightThresholds').toggle(hmTaxaColourPalette === 'trafficLights');
+    $('.compareHmTaxaContinuousRange').toggle(hmTaxaColourPalette !== 'trafficLights');
+    $('.compareHmTaxaCellsOnly').toggle($('#compareHmTaxaDisplay').val() === 'cells');
+    $('.compareHmTaxaSelectedOnly').toggle(compareHmTaxaSelectionMode !== 'top');
+    $('.compareHmTaxaTopOnly').toggle(compareHmTaxaSelectionMode === 'top');
+    $('#compareHmTaxaTopNNum').text(compareHmTaxaTopN);
+    $('#compareHmTaxaMaxRectWidthNum').text(hmTaxaMaxRectWidth);
+    $('#compareHmTaxaColourUnits, #compareHmTaxaContinuousUnits').text(compareHmTaxaRead === 'percent' ? '(%)' : '(count)');
+    if (compareTreeDataGlobal && compareTreeDataGlobal.length) updateComparePlots(compareTreeDataGlobal);
   }
 
   socket.emit('heatmap-taxa-presets-request', { clientId: uuid }, function(response) {
-    if (!$('#compareHmTaxaSelection').length) return;
+    if ($('#compareHmTaxaSelection')[0] !== selectionInput) return;
     if (response && Array.isArray(response.presets)) {
       showHeatmapTaxaPresets(response.presets);
       if (response.error) $('#compareHmTaxaPresetStatus').text('Project heatmap presets are invalid: ' + response.error);
@@ -430,6 +463,15 @@ var currentWidthHmTaxa = $('#compareHeatmapTaxaPlot').width();
     $('#compareHmTaxaShowValues').on('change', function() {
       compareHmTaxaShowValues = this.checked;
       plotHeatmapTaxa(hmTaxaData,hmTaxaTaxa);
+    });
+
+    $('#compareHmTaxaSettingsForm').on('input change', function(event) {
+      if (event.target.id === 'compareHmTaxaTaxonSearch') return;
+      var saved = { palette: hmTaxaColourPalette };
+      controls.each(function() {
+        if (this.id && this.type !== 'radio') saved[this.id] = this.type === 'checkbox' ? this.checked : this.value;
+      });
+      compareHeatmapSettingsByScope.set(scope, saved);
     });
 
 
