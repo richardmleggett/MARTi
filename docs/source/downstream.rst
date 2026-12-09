@@ -50,12 +50,12 @@ the Engine writes 0, 0.005, 0.05, 0.1, 1 and 2%.
      - Contents
    * - ``sample.json``
      - The sample's ID and run, read counts and yields at each stage, analysis status, classification pipeline and
-       database, and the MARTi version. For BLAST classifications, ``readStats`` holds the sample's mean read length
-       and quality and mean best-hit identity and query coverage (see :ref:`readstats-output`).
+       database, and the MARTi version. ``readStats`` holds the sample's mean read length and quality and, for BLAST
+       classifications, mean best-hit identity and query coverage (see :ref:`readstats-output`).
    * - ``tree_ms<cutoff>.json``
      - The taxonomic tree at that cutoff: for each taxon, its NCBI ID, name and rank, the reads (and bases) assigned to
-       it directly and including its descendants, its :ref:`read statistics <readstats>` in a ``readStats`` object
-       (BLAST classifications), and (when it is calculated) its :ref:`genome spread <genomespread>` in a
+       it directly and including its descendants, its :ref:`read statistics <readstats>` in a ``readStats`` object,
+       and (when it is calculated) its :ref:`genome spread <genomespread>` in a
        ``genomeSpread`` object.
    * - ``assignments_ms<cutoff>.csv``
      - The same assignments as a table, one row per taxon: name, NCBI taxon ID, reads assigned directly and reads

@@ -156,6 +156,8 @@
     }
     html += '<table class="readStatsTable small"><thead><tr><th></th><th>Taxon</th><th>Sample</th></tr></thead><tbody>';
     FIELDS.forEach(function(field) {
+      // Rows the classifier can't give (identity and coverage for Kraken2 and Centrifuge) are left out
+      if (!hasValue(stats, field) && !hasValue(sampleStats, field)) { return; }
       var cat = category(stats, sampleStats, field);
       html += '<tr><td>' + escapeHtml(LABELS[field]) + '</td>' +
               '<td><span class="readStatsValue readStats-' + cat + '" title="' + escapeHtml(tooltip(stats, sampleStats, field)) + '">' +

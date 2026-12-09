@@ -586,6 +586,8 @@ public class MARTiResults {
                 long taxid = Long.parseLong(fields[2]);
                 long readLength = Long.parseLong(fields[6]);
                 taxonomy.countRead(bc, taxid, readLength);
+                // No alignments from Centrifuge, so only length and quality
+                readStats.registerRead(bc, null, taxid, taxonomy, readLength, options.getReadStatistics().getReadQuality(bc, fields[0]));
                 readsClassified++;
                 totalBpClassified += readLength;
             }
@@ -661,6 +663,8 @@ public class MARTiResults {
                     long taxid = Long.parseLong(fields[2]);
                     long readLength = Long.parseLong(fields[3]);
                     taxonomy.countRead(bc, taxid, readLength);
+                    // No alignments from Kraken2, so only length and quality
+                    readStats.registerRead(bc, null, taxid, taxonomy, readLength, options.getReadStatistics().getReadQuality(bc, fields[1]));
                     readsClassified++;
                     totalBpClassified += readLength;   
                 }

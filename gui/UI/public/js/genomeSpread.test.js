@@ -138,3 +138,13 @@ test('many sequences: no names on the strip, panel lists those with most reads',
   assert.match(panel, /Reads per sequence: ctg5 \(20\), /);
   assert.match(panel, /and 20 more sequences/);
 });
+
+test('panel can leave out genome coverage when the sample can\'t have it', () => {
+  const panel = gs.panelHtml('E. coli', null, 'not available', '<div class="readStatsBlock">R</div>', { showCoverage: false });
+  assert.doesNotMatch(panel, /Genome coverage/);
+  assert.doesNotMatch(panel, /genomeSpreadDisclaimer/);
+  assert.match(panel, /taxonPanelSections"><div class="readStatsBlock">R<\/div><\/div>$/);
+  const empty = gs.panelHtml('E. coli', null, 'Nothing here', '', { showCoverage: false });
+  assert.match(empty, /Nothing here/);
+  assert.doesNotMatch(empty, /Genome coverage/);
+});

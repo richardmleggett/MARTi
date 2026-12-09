@@ -45,8 +45,9 @@ Taxonomy tab
   column is shown automatically for samples with genome spread data and hidden for others; untick it in the
   *Columns* menu to keep it hidden.
 
-  For BLAST classifications, the *Columns* menu adds *Mean read length*, *Mean read quality*, *Best-hit identity* and
-  *Best-hit query coverage* columns (see :ref:`readstats`). Identity and coverage well below the sample's own values
+  The *Columns* menu also adds *Mean read length*, *Mean read quality*, *Best-hit identity* and *Best-hit query
+  coverage* columns (see :ref:`readstats`). Identity and coverage are only available for BLAST classifications, and
+  are greyed out in the menu for Kraken2 and Centrifuge. Identity and coverage well below the sample's own values
   are tinted amber or red. Clicking a row also opens a *Reads* section in the panel below the table, beside the
   coverage strip when there's room, with a histogram of the reads' best-hit identities and these values next to the
   sample's.

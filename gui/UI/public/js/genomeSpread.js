@@ -246,11 +246,18 @@
 
   // Full panel content for one taxon (entry from genome_spread.json), or a message when there's none.
   // Panel for a taxon: genome coverage, then anything in extraHtml (the read stats section), side by
-  // side where the width allows, then the development disclaimer
-  function panelHtml(taxonName, entry, message, extraHtml) {
+  // side where the width allows, then the development disclaimer. With options.showCoverage false
+  // (the sample can't have genome coverage) the coverage section and disclaimer are left out.
+  function panelHtml(taxonName, entry, message, extraHtml, options) {
     var html = '<div class="d-flex justify-content-between align-items-start mb-1">' +
                '<div><strong>' + escapeHtml(taxonName) + '</strong></div>' +
                '<button type="button" class="close genomeSpreadClose" aria-label="Close">&times;</button></div>';
+    if (options && options.showCoverage === false) {
+      if (extraHtml) {
+        return html + '<div class="taxonPanelSections">' + extraHtml + '</div>';
+      }
+      return html + '<div class="small text-gray-600">' + escapeHtml(message || 'Nothing to show for this taxon.') + '</div>';
+    }
     html += '<div class="taxonPanelSections"><div class="taxonPanelSection genomeSpreadSection">';
     html += '<div class="taxonPanelHeading">Genome coverage</div>';
     if (!entry) {

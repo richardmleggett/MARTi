@@ -18,7 +18,10 @@ BLAST hit. Comparing these with the same values for the whole sample helps to sp
 None of these proves an assignment is wrong, but they are worth checking alongside :ref:`genome spread
 <genomespread>`.
 
-Read statistics are calculated for BLAST classification only. They need no extra settings or files.
+Read statistics need no extra settings or files. Read length and quality are calculated for every classifier
+(BLAST, Kraken2 and Centrifuge). Identity, query coverage and the identity histogram come from BLAST alignments, so
+they are only available for BLAST classifications: Kraken2 matches k-mers and Centrifuge reports a score, and
+neither gives a percent identity.
 
 How the values are calculated
 -----------------------------
@@ -54,7 +57,8 @@ three reads whose best hits have 98%, 97% and 90% identity has a best-hit identi
 1% band of identity from 70% to 100%, with reads below 70% counted separately. A mixture of a close relative and a
 more distant one shows up as two peaks, which an average hides.
 
-**Sample values.** The same averages over every read with a BLAST hit in the sample are written to ``sample.json``.
+**Sample values.** The same averages over every classified read in the sample (for BLAST, every read with a hit)
+are written to ``sample.json``.
 
 Judging the values
 ------------------
@@ -86,10 +90,13 @@ Where to see them
 * **Dashboard taxa table.** The *Columns* menu above the table adds *Mean read length*, *Mean read quality*,
   *Best-hit identity* and *Best-hit query coverage* columns. They are hidden by default, and the choice is remembered
   in your browser. Hover over a value to compare it with the sample. Shown columns are included when the table is
-  exported. See :ref:`guidashboard`.
+  exported. Values the sample doesn't have (identity and coverage for Kraken2 and Centrifuge, or all four for runs
+  from earlier MARTi versions) are greyed out in the menu; your choice is kept for samples that have them. See
+  :ref:`guidashboard`.
 * **Taxon panel.** Click a row in the taxa table to open the panel below it. The *Reads* section sits beside *Genome
   coverage* when the window is wide enough, and below it otherwise. It shows the identity histogram (with the
-  sample's mean identity marked by a dashed red line), and under it the four values next to the sample's.
+  sample's mean identity marked by a dashed red line), and under it the four values next to the sample's. For Kraken2
+  and Centrifuge it shows only read length and quality, and the *Genome coverage* section is left out.
 * **Samples page export.** The *Export data* card has *Mean read length*, *Mean read quality*, *Best-hit identity* and
   *Best-hit query coverage* columns. See :ref:`guisamples`.
 * **AI assistant.** The ``unusual_features`` tool lists taxa that align much worse than the rest of the sample. See
@@ -130,15 +137,16 @@ one for the whole sample:
    * - Field
      - Meaning
    * - ``reads``
-     - Reads at or below the taxon (or in the sample) with BLAST hits.
+     - Classified reads at or below the taxon (or in the sample). For BLAST, reads with hits.
    * - ``meanLength``
      - Mean read length in bases.
    * - ``meanQ``
      - Mean of the reads' mean quality. Left out if no read has a quality.
    * - ``meanIdentity``
-     - Mean percent identity of each read's best hit.
+     - Mean percent identity of each read's best hit. BLAST only.
    * - ``meanQueryCoverage``
-     - Mean percent query coverage of each read's best hit. Left out if the BLAST output has no query coverage.
+     - Mean percent query coverage of each read's best hit. BLAST only, and left out if the BLAST output has no query
+       coverage.
    * - ``identityHistogram``
      - Only with at least 10 reads. ``counts`` has the number of reads whose best hit's identity falls in each band:
        the first is ``min`` to ``min`` + ``binWidth`` percent, and 100% goes in the last. ``below`` counts reads

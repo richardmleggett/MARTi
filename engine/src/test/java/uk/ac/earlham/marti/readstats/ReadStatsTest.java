@@ -133,4 +133,23 @@ class ReadStatsTest {
         assertNull(c.getTreeJson(0, 562));
         assertNotNull(c.getSampleJson(0));
     }
+
+    @Test
+    void readsWithoutHitsGiveLengthAndQualityOnly() throws Exception {
+        // Kraken2 and Centrifuge give no alignments
+        Taxonomy t = taxonomy();
+        ReadStatsCollector c = new ReadStatsCollector();
+        c.registerRead(0, null, 562, t, 3000, 14.0);
+        c.registerRead(0, null, 562, t, 1000, 10.0);
+        ReadStatsAccumulator a = c.getTaxon(0, 561);
+        assertEquals(2, a.getReads());
+        assertEquals(2000.0, a.getMeanLength(), 1e-9);
+        assertEquals(12.0, a.getMeanQuality(), 1e-9);
+        assertTrue(Double.isNaN(a.getMeanIdentity()));
+        JsonObject j = c.getTreeJson(0, 562).build();
+        assertFalse(j.containsKey("meanIdentity"));
+        assertFalse(j.containsKey("meanQueryCoverage"));
+        assertFalse(j.containsKey("identityHistogram"));
+        assertEquals(12.0, c.getSampleJson(0).build().getJsonNumber("meanQ").doubleValue(), 1e-9);
+    }
 }

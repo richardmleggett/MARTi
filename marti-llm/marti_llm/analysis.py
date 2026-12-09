@@ -493,11 +493,13 @@ def poor_alignment(s: Sample, min_reads: int = POOR_ALIGNMENT_MIN_READS,
     sample_stats = s.info().get("readStats")
     tree = s.tree(_ms_or_lowest(s, DEFAULT_SCREEN_MS))
     with_data = [n for n in tree.nodes.values() if n.read_stats and n.taxid > 1]
-    if not with_data or not isinstance(sample_stats, dict):
+    s_id = sample_stats.get("meanIdentity") if isinstance(sample_stats, dict) else None
+    s_cov = sample_stats.get("meanQueryCoverage") if isinstance(sample_stats, dict) else None
+    if not with_data or (s_id is None and s_cov is None):
         return {"available": False,
-                "reason": "No read statistics for this sample. They need a BLAST classification run with "
-                          "MARTi 1.1.x or later; Kraken2 and Centrifuge runs never have them."}
-    s_id, s_cov = sample_stats.get("meanIdentity"), sample_stats.get("meanQueryCoverage")
+                "reason": "No alignment statistics for this sample. Best-hit identity and query coverage need a "
+                          "BLAST classification run with MARTi 1.1.x or later; Kraken2 and Centrifuge runs only "
+                          "have read length and quality."}
     flagged = {}
     for n in with_data:
         rs = n.read_stats

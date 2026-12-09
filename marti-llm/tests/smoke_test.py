@@ -342,6 +342,19 @@ async def main():
     assert loose["poor_alignment"]["taxa"] == []
     assert other["poor_alignment"]["available"] is False
     assert few["poor_alignment"]["taxa"][0]["taxid"] == 573
+    # A Kraken2/Centrifuge-style sample has read length and quality but no identity or coverage
+    _kr = MartiStore([tmp]).get(keys[-1])
+    _kj = json.loads((_kr.json_dir / "sample.json").read_text())
+    _kj["sample"]["readStats"] = {"reads": 100, "meanLength": 3000.0, "meanQ": 13.0}
+    (_kr.json_dir / "sample.json").write_text(json.dumps(_kj))
+    for _tf in _kr.json_dir.glob("tree_ms*.json"):
+        _t = json.loads(_tf.read_text())
+        _t["tree"]["readStats"] = {"reads": 100, "meanLength": 3000.0, "meanQ": 13.0}
+        _tf.write_text(json.dumps(_t))
+    from marti_llm import analysis as _A
+    _pa = _A.poor_alignment(MartiStore([tmp]).get(keys[-1]))
+    assert _pa["available"] is False and "Kraken2" in _pa["reason"], _pa
+    print("  poor alignment unavailable for a sample with only length and quality")
     print("  empty sections refused; write_narrative prompt OK")
 
     # error path returns data, not an exception

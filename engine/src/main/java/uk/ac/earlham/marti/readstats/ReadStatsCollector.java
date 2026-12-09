@@ -15,10 +15,11 @@ import uk.ac.earlham.lcaparse.TaxonomyNode;
  * Read length, read quality and alignment quality for each taxon in each sample.
  *
  * Every read counts towards the taxon it was assigned to and every taxon above it, the same reads
- * as a node's summed count. Its alignment quality comes from its best-scoring hit among the hits
- * that passed the LCA filters: that is the closest reference the database has for the read. Every
- * read with hits also counts towards the sample's totals, which the GUI uses to judge whether a
- * taxon's values are unusual for the sample.
+ * as a node's summed count. For BLAST, its alignment quality comes from its best-scoring hit among
+ * the hits that passed the LCA filters: that is the closest reference the database has for the
+ * read. Kraken2 and Centrifuge give no alignments, so their reads are registered with no hits and
+ * contribute length and quality only. Every classified read also counts towards the sample's
+ * totals, which the GUI uses to judge whether a taxon's values are unusual for the sample.
  *
  * @author Richard M. Leggett
  */
@@ -51,7 +52,7 @@ public class ReadStatsCollector {
      * Add one read.
      *
      * @param  bc        barcode
-     * @param  hs        the read's hits that passed the LCA filters
+     * @param  hs        the read's hits that passed the LCA filters, or null if there are none (Kraken2, Centrifuge)
      * @param  assigned  taxon the read was assigned to
      * @param  taxonomy  the taxonomy
      * @param  length    read length

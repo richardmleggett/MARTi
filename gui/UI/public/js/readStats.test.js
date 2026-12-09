@@ -57,3 +57,11 @@ test('panel block lists taxon and sample values and the histogram', () => {
   assert.match(block, /<svg class="readStatsHistogram"/);
   assert.match(rs.blockHtml(null, sample), /No read statistics/);
 });
+
+test('panel block leaves out values the classifier can\'t give', () => {
+  const block = rs.blockHtml({ reads: 20, meanLength: 2000, meanQ: 12 }, { reads: 100, meanLength: 3000, meanQ: 14 });
+  assert.match(block, /Mean read length/);
+  assert.match(block, /Mean read quality/);
+  assert.doesNotMatch(block, /Best-hit/);
+  assert.doesNotMatch(block, /readStatsHistogram/);
+});
