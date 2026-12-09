@@ -19,6 +19,11 @@ MARTi Engine:
 
 MARTi GUI:
 
+* Added a :ref:`Projects page <guiprojects>` to create and manage projects, see how many samples are loaded and open
+  a project's results. The Samples page can switch projects and keep selections for comparisons across projects.
+* Added :ref:`watched folder management <guiwatchedfolders>` in regular mode. Start the GUI without an output path,
+  browse for folders on the server and add or remove watches without restarting. Use **Browse for results** to
+  restore results to an empty project.
 * Genome spread column in the Dashboard taxa table, and a coverage strip showing where a taxon's reads landed on its
   genome. Genome spread columns in the Samples page export.
 * Read statistics columns in the Dashboard taxa table (chosen from a new *Columns* menu) and the Samples page export,
@@ -29,6 +34,11 @@ marti-llm:
 
 * ``unusual_features`` lists taxa with low genome spread, and taxa whose reads align much worse than the rest of the
   sample.
+
+Documentation:
+
+* Updated the Projects, Samples and Compare guides and refreshed the Projects and Samples screenshots. Removed
+  obsolete Bioconda version notes from the installation guide, quick start and tutorial.
 
 Version 1.0.0 (22 Oct 2026)
 ---------------------------
