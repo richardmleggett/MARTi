@@ -128,7 +128,8 @@ async function emitAssociatedFiles (sampleJsonPath, isUpdate, active) {
     } else if (name === 'genome_spread.json') {
       try {
         const fileContent = await safeJsonRead(fullPath);
-        this.emit(`genome-spread-file-${eventPrefix}`, { id: sampleName, runName, content: fileContent });
+        if (!active()) return;
+        this.emit(`genome-spread-file-${eventPrefix}`, { id: sampleName, runName: runId, content: fileContent });
       } catch (err) {
         console.error(`[GENOME SPREAD ${eventPrefix.toUpperCase()} ERROR] ${fullPath}:`, err.message);
       }

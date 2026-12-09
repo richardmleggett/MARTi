@@ -23,6 +23,32 @@ BLAST problems can often be diagnosed by looking at the screen output. For examp
 
 Messages like these come straight from BLAST and problems can be diagnosed without reference to MARTi. In the example above, there are missing BLAST files in the specified database path.
 
+.. _genomespread-problems:
+
+Genome spread problems
+----------------------
+
+:ref:`Genome spread <genomespread>` is a development feature. If it doesn't appear, look for these messages in the
+engine log (``logs/engine.txt`` in the sample's folder):
+
+* ``Genome spread: no GenomeTable for the classifying BLAST process, so not calculated`` - the config file you ran with
+  has no ``GenomeTable:`` line in the BLAST process marked ``UseToClassify``. The engine doesn't look for a table on its
+  own. Add the line (and add it to ``marti_engine_options.txt`` too, so new config files include it).
+* ``Warning: couldn't load genome reference table ...`` - the path is wrong or the file can't be read; the message
+  gives the reason. Keep the table's ``.groups`` file next to it.
+* ``Timing: Genome spread for barcode ... placed 0 of N reads`` - the table loaded but no reads matched it. Compare the
+  second column of a BLAST output file with the first column of the table. IDs like ``gnl|BL_ORD_ID|1234`` mean the
+  database was built without ``-parse_seqids`` (see :ref:`blastdbs`); otherwise the table was probably built from a
+  different database or version. ``readsNotPlaced`` in ``genome_spread.json`` counts reads that couldn't be placed.
+
+If the engine output has ``genomeSpread`` in the tree files but the Dashboard doesn't show it, check that the GUI is the
+current version and has been restarted, and that the taxa table is at species level: genome spread is only
+calculated for species and strains.
+
+To add genome spread to an analysis that has already run, add the ``GenomeTable`` line and run it again on the same
+sample folder with ``-dontrunblast``. The existing BLAST results are reused, as long as they haven't been deleted
+(``AutodeleteBlastResults``) and the chunking settings (``ReadsPerBlast`` and the read filters) are unchanged.
+
 Java heap problems
 ------------------
 

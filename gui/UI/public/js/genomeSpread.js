@@ -9,6 +9,11 @@
   // Spread ratio thresholds for the traffic-light colours
   var GOOD_RATIO = 0.75;
   var POOR_RATIO = 0.5;
+  // The largest sequence is shaded on the strip only when it makes up more than this share of the
+  // genome (a chromosome next to small plasmids), not when there are several similar chromosomes
+  var SHADE_LARGEST_SHARE = 0.8;
+  // Sequences are named on the strip, and all listed in the panel, when there are at most this many
+  var MAX_LABELLED_SEQUENCES = 10;
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -52,10 +57,21 @@
   function groupingText(grouping, organelle) {
     var text;
     if (grouping === 'assembly') { text = 'assembly'; }
-    else if (grouping === 'taxid') { text = 'contigs grouped by taxon ID'; }
+    else if (grouping === 'taxid') { text = 'sequences grouped by taxon ID'; }
     else { text = 'single reference sequence'; }
     if (organelleText[organelle]) { text = organelleText[organelle] + ', ' + text; }
     return text;
+  }
+
+  // "chromosome(s)" when every sequence of the genome is known to be a chromosome, else "sequence(s)"
+  function sequenceWord(spread, count) {
+    var word = spread && spread.sequenceType === 'chromosome' ? 'chromosome' : 'sequence';
+    return count === 1 ? word : word + 's';
+  }
+
+  // Short label for a sequence: its name (e.g. "1", "X", "pO157") if known, otherwise its accession
+  function sequenceLabel(c) {
+    return c.name || c.id;
   }
 
   function spreadTooltip(spread) {
@@ -70,7 +86,8 @@
     lines.push(formatNumber(spread.reads) + ' reads on ' + spread.genome + ' (' + groupingText(spread.grouping, spread.organelle) + ', ' +
                formatLength(spread.refLength) + ')');
     if (spread.nContigs > 1) {
-      lines.push('Reads on ' + formatNumber(spread.contigsHit) + ' of ' + formatNumber(spread.nContigs) + ' contigs');
+      lines.push('Reads on ' + formatNumber(spread.contigsHit) + ' of ' + formatNumber(spread.nContigs) + ' ' +
+                 sequenceWord(spread, spread.nContigs));
     }
     if (spread.nGenomes > 1) {
       lines.push(formatNumber(spread.nGenomes - 1) + ' other genome' + (spread.nGenomes > 2 ? 's' : '') + ' also hit');
@@ -120,13 +137,17 @@
     return out;
   }
 
-  // SVG markup for the coverage strip: one bar per column (height = reads), contig boundaries
-  // as thin vertical lines, the largest contig shaded. A y-axis on the left shows the scale: the
-  // top is labelled with the most reads in any one column, the bottom with 0.
+  // SVG markup for the coverage strip: one bar per column (height = reads), sequence boundaries
+  // as thin vertical lines, and the largest sequence shaded when it dominates the genome. When the
+  // genome has a few sequences (up to MAX_LABELLED_SEQUENCES), each is named above the strip.
+  // A y-axis on the left shows the scale: the top is labelled with the most reads in any one
+  // column, the bottom with 0.
   function stripSvg(entry, width, height) {
     width = width || 400;
     height = height || 48;
-    var top = 4;                       // room for the top label
+    var contigs = entry.contigs || [];
+    var labelled = contigs.length > 1 && contigs.length <= MAX_LABELLED_SEQUENCES;
+    var top = labelled ? 16 : 4;       // room for sequence names, or just the top axis label
     var bottom = top + height;
     var cols0 = stripColumns(entry, width);
     var max0 = Math.max.apply(null, cols0.concat([1]));
@@ -143,14 +164,23 @@
                '" viewBox="0 0 ' + width + ' ' + (bottom + 14) + '" role="img" aria-label="Read positions across the genome">');
     parts.push('<rect x="' + x0 + '" y="' + top + '" width="' + plotWidth + '" height="' + height + '" class="genomeSpreadStripBg"></rect>');
 
-    var contigs = entry.contigs || [];
     contigs.forEach(function(c, i) {
       var x = x0 + c.startBin * plotWidth / bins;
       var next = (i + 1 < contigs.length) ? contigs[i + 1].startBin : bins;
-      if (c.largest && contigs.length > 1) {
-        parts.push('<rect x="' + x.toFixed(1) + '" y="' + top + '" width="' + ((next - c.startBin) * plotWidth / bins).toFixed(1) +
-                   '" height="' + height + '" class="genomeSpreadStripLargest"><title>' + escapeHtml(c.id) +
-                   ' (largest contig, ' + formatLength(c.length) + ')</title></rect>');
+      var segmentWidth = (next - c.startBin) * plotWidth / bins;
+      if (c.largest && contigs.length > 1 && entry.refLength && c.length / entry.refLength > SHADE_LARGEST_SHARE) {
+        parts.push('<rect x="' + x.toFixed(1) + '" y="' + top + '" width="' + segmentWidth.toFixed(1) +
+                   '" height="' + height + '" class="genomeSpreadStripLargest"><title>' + escapeHtml(sequenceLabel(c)) +
+                   ' (largest ' + (c.type || 'sequence') + ', ' + formatLength(c.length) + ')</title></rect>');
+      }
+      if (labelled) {
+        // Name above the sequence, if it fits (about 6 px per character); otherwise leave it out
+        var label = sequenceLabel(c);
+        if (label.length * 6 + 4 <= segmentWidth) {
+          parts.push('<text x="' + (x + 2).toFixed(1) + '" y="' + (top - 4) + '" class="genomeSpreadStripAxis genomeSpreadStripLabel">' +
+                     escapeHtml(label) + '<title>' + escapeHtml(c.id) + (c.type ? ', ' + escapeHtml(c.type) : '') + ', ' +
+                     formatLength(c.length) + ', ' + formatNumber(c.reads || 0) + ' reads</title></text>');
+        }
       }
     });
 
@@ -167,7 +197,8 @@
       if (c.startBin > 0) {
         var x = (x0 + c.startBin * plotWidth / bins).toFixed(1);
         parts.push('<line x1="' + x + '" y1="' + top + '" x2="' + x + '" y2="' + bottom + '" class="genomeSpreadStripBoundary">' +
-                   '<title>' + escapeHtml(c.id) + ' (' + formatLength(c.length) + ')</title></line>');
+                   '<title>' + escapeHtml(c.name ? c.name + ' (' + c.id + ')' : c.id) + ', ' + formatLength(c.length) +
+                   '</title></line>');
       }
     });
 
@@ -189,13 +220,53 @@
     return parts.join('');
   }
 
+  // "Reads per chromosome: 1 (40), II (25), pO157 [plasmid] (3)". All sequences, in genome order, when
+  // there are at most MAX_LABELLED_SEQUENCES; otherwise the ones with most reads.
+  function readsPerSequenceHtml(entry) {
+    var contigs = entry.contigs || [];
+    if (contigs.length < 2) { return ''; }
+    var shown = contigs;
+    var more = 0;
+    if (contigs.length > MAX_LABELLED_SEQUENCES) {
+      shown = contigs.slice().sort(function(a, b) { return (b.reads || 0) - (a.reads || 0); })
+                     .slice(0, MAX_LABELLED_SEQUENCES).filter(function(c) { return c.reads > 0; });
+      more = (entry.nContigs || contigs.length) - shown.length;
+    }
+    var allChromosomes = entry.sequenceType === 'chromosome';
+    var parts = shown.map(function(c) {
+      var typeNote = (!allChromosomes && c.type && c.type !== 'chromosome') ? ' [' + c.type + ']' : '';
+      return escapeHtml(sequenceLabel(c)) + typeNote + ' (' + formatNumber(c.reads || 0) + ')';
+    });
+    var html = '<br/>Reads per ' + sequenceWord(entry, 1) + ': ' + parts.join(', ');
+    if (more > 0) {
+      html += ' and ' + formatNumber(more) + ' more ' + sequenceWord(entry, more);
+    }
+    return html;
+  }
+
   // Full panel content for one taxon (entry from genome_spread.json), or a message when there's none.
-  function panelHtml(taxonName, entry, message) {
+  // Panel for a taxon: genome coverage, then anything in extraHtml (the read stats section), side by
+  // side where the width allows, then the development disclaimer. With options.showCoverage false
+  // (the sample can't have genome coverage) the coverage section and disclaimer are left out.
+  function panelHtml(taxonName, entry, message, extraHtml, options) {
     var html = '<div class="d-flex justify-content-between align-items-start mb-1">' +
-               '<div><strong>Genome coverage: ' + escapeHtml(taxonName) + '</strong></div>' +
+               '<div><strong>' + escapeHtml(taxonName) + '</strong></div>' +
                '<button type="button" class="close genomeSpreadClose" aria-label="Close">&times;</button></div>';
+    if (options && options.showCoverage === false) {
+      if (extraHtml) {
+        return html + '<div class="taxonPanelSections">' + extraHtml + '</div>';
+      }
+      return html + '<div class="small text-gray-600">' + escapeHtml(message || 'Nothing to show for this taxon.') + '</div>';
+    }
+    html += '<div class="taxonPanelSections"><div class="taxonPanelSection genomeSpreadSection">';
+    html += '<div class="taxonPanelHeading">Genome coverage</div>';
     if (!entry) {
-      return html + '<div class="small text-gray-600">' + escapeHtml(message || 'No coverage data for this taxon.') + '</div>';
+      html += '<div class="small text-gray-600">' + escapeHtml(message || 'No coverage data for this taxon.') + '</div>';
+      html += '</div>' + (extraHtml || '') + '</div>';
+      if (extraHtml) {
+        html += '<div class="genomeSpreadDisclaimer">' + escapeHtml(DISCLAIMER) + '</div>';
+      }
+      return html;
     }
     var category = spreadCategory(entry);
     html += '<div class="genomeSpreadStripWrap">' + stripSvg(entry, 400, 48) + '</div>';
@@ -211,9 +282,11 @@
     html += formatNumber(entry.reads) + ' reads on ' + escapeHtml(entry.genome) + ' (' +
             escapeHtml(groupingText(entry.grouping, entry.organelle)) + ', ' + formatLength(entry.refLength);
     if (entry.nContigs > 1) {
-      html += ', reads on ' + formatNumber(entry.contigsHit) + ' of ' + formatNumber(entry.nContigs) + ' contigs';
+      html += ', reads on ' + formatNumber(entry.contigsHit) + ' of ' + formatNumber(entry.nContigs) + ' ' +
+              sequenceWord(entry, entry.nContigs);
     }
     html += ')';
+    html += readsPerSequenceHtml(entry);
     if (entry.otherGenomes && entry.otherGenomes.length) {
       html += '<br/>Other genomes hit: ' + entry.otherGenomes.map(function(g) {
         return escapeHtml(g.genome) + (organelleShort[g.organelle] ? ' [' + organelleShort[g.organelle] + ']' : '') +
@@ -224,6 +297,7 @@
       }
     }
     html += '</div>';
+    html += '</div>' + (extraHtml || '') + '</div>';
     html += '<div class="genomeSpreadDisclaimer">' + escapeHtml(DISCLAIMER) + '</div>';
     return html;
   }

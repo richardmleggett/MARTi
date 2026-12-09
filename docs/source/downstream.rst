@@ -50,10 +50,13 @@ the Engine writes 0, 0.005, 0.05, 0.1, 1 and 2%.
      - Contents
    * - ``sample.json``
      - The sample's ID and run, read counts and yields at each stage, analysis status, classification pipeline and
-       database, and the MARTi version.
+       database, and the MARTi version. ``readStats`` holds the sample's mean read length and quality and, for BLAST
+       classifications, mean best-hit identity and query coverage (see :ref:`readstats-output`).
    * - ``tree_ms<cutoff>.json``
      - The taxonomic tree at that cutoff: for each taxon, its NCBI ID, name and rank, the reads (and bases) assigned to
-       it directly and including its descendants.
+       it directly and including its descendants, its :ref:`read statistics <readstats>` in a ``readStats`` object,
+       and (when it is calculated) its :ref:`genome spread <genomespread>` in a
+       ``genomeSpread`` object.
    * - ``assignments_ms<cutoff>.csv``
      - The same assignments as a table, one row per taxon: name, NCBI taxon ID, reads assigned directly and reads
        including descendants. The :ref:`Samples page Export data card <exportdata>` makes more flexible tables across
@@ -61,6 +64,9 @@ the Engine writes 0, 0.005, 0.05, 0.1, 1 and 2%.
    * - ``accumulation_ms<cutoff>.json``
      - Taxa accumulation at each rank after each chunk, and (from Engine v1.0.0) the :ref:`diversity measures
        <diversity>` after each chunk.
+   * - ``genome_spread.json``
+     - Only when genome spread is calculated: for each species or strain with enough reads, where its reads landed on
+       its genome, as read counts per bin, used for the Dashboard's coverage strip. See :ref:`genomespread-output`.
    * - ``amr.json``
      - Antimicrobial resistance genes found with CARD, with their drug classes, mechanisms and putative host taxa, and
        read counts after each chunk.

@@ -71,7 +71,7 @@ A key in the ``MARTI_LLM_API_KEY`` environment variable takes precedence over th
 * ``LLMChatInRestrictedMode`` - ``true`` to offer the chat in :ref:`restricted mode <restrictedmode>` (default ``false``).
 
 **What is sent to the provider.** With a cloud provider, each narrative sends a summary of the sample's results (its
-top taxa, screening results, resistance genes, diversity and read statistics, plus its name and metadata), and each chat
+top taxa, screening results, resistance genes, diversity and read counts, plus its name and metadata), and each chat
 question sends the conversation and the analysis results the model asks for. With a local server, everything stays on
 your own computers. Check that this fits your data's confidentiality requirements before choosing a cloud provider.
 

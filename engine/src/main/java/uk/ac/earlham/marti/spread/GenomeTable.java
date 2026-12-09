@@ -26,13 +26,15 @@ import java.util.zip.GZIPInputStream;
  * The table is built ahead of time by scripts/build_genome_table.py. Format (tab-separated):
  * <pre>
  * #MARTiGenomeTable  version=3  taxidGrouping=yes|no  sortedBy=normalisedAccession  groups=file  source=...
- * #accession  group_id  taxid  length  [molecule]  [kind]
+ * #accession  group_id  taxid  length  [molecule]  [kind]  [name]
  * </pre>
  * group_id is "-" when unknown. molecule (optional) names the sequence an accession stands for,
  * so a molecule listed under both a GenBank and a RefSeq accession is only counted once.
  * kind (optional) is "mitochondrion" or "plastid" for organelle sequences, which form a genome of
  * their own rather than joining the nuclear genome of the same assembly or taxon: organelles are
  * present in many copies per cell, so their reads would make the nuclear genome look clustered.
+ * kind may also be "chromosome" or "plasmid", and name (optional) is the sequence's short name such
+ * as "1", "X" or "pO157". Both are only used to describe genomes in the output.
  * Contigs of a genome are lined up in the order they first appear in the file.
  *
  * Contigs are grouped into genomes in this order of preference:
@@ -51,6 +53,8 @@ public class GenomeTable implements GenomeLookup {
     public static final String GROUPING_CONTIG = "contig";
     public static final String KIND_MITOCHONDRION = "mitochondrion";
     public static final String KIND_PLASTID = "plastid";
+    public static final String TYPE_CHROMOSOME = "chromosome";
+    public static final String TYPE_PLASMID = "plasmid";
     /** Genomes shorter than this keep all their molecules, however short. */
     public static final long SMALL_GENOME_LENGTH = 100000;
 
@@ -125,6 +129,41 @@ public class GenomeTable implements GenomeLookup {
     }
     
     /**
+     * Sequence type from the table's kind column: TYPE_CHROMOSOME, TYPE_PLASMID, KIND_MITOCHONDRION,
+     * KIND_PLASTID or null.
+     */
+    static String parseType(String[] f) {
+        String organelle = parseKind(f);
+        if (organelle != null) {
+            return organelle;
+        }
+        if (f.length > 5) {
+            String k = f[5].trim();
+            if (k.equalsIgnoreCase(TYPE_CHROMOSOME)) {
+                return TYPE_CHROMOSOME;
+            } else if (k.equalsIgnoreCase(TYPE_PLASMID)) {
+                return TYPE_PLASMID;
+            }
+        }
+        return null;
+    }
+    
+    /**
+     * Sequence name from the table's name column, or null.
+     */
+    static String parseName(String[] f) {
+        if (f.length > 6) {
+            String n = f[6].trim();
+            // NCBI assembly reports use ANONYMOUS / unnamed for sequences with no name
+            if (!n.isEmpty() && !n.equals("-") && !n.equalsIgnoreCase("na") && !n.equalsIgnoreCase("anonymous") &&
+                !n.equalsIgnoreCase("unnamed") && !n.equalsIgnoreCase("unknown")) {
+                return n;
+            }
+        }
+        return null;
+    }
+    
+    /**
      * Key of the genome a row belongs to, prefixed by its type: "a:" assembly, "t:" taxid, "c:" contig.
      * Organelles get a key of their own (suffix ":MT" or ":PT").
      * Must match group_key() in scripts/build_genome_table.py.
@@ -157,13 +196,17 @@ public class GenomeTable implements GenomeLookup {
      * Build a genome from its molecules (unique, in order), leaving out contigs shorter than
      * minContigLength unless the whole genome is under SMALL_GENOME_LENGTH.
      *
-     * @param kind  organelle kind (KIND_MITOCHONDRION / KIND_PLASTID) or null
+     * @param kind    organelle kind (KIND_MITOCHONDRION / KIND_PLASTID) or null
+     * @param types   each molecule's type (see parseType), or null entries / a null list if unknown
+     * @param labels  each molecule's short name, or null entries / a null list if unknown
      * @return the genome, or null if nothing is left or it is shorter than minReferenceLength
      */
-    static Genome makeGenome(String key, List<String> molecules, List<Long> lengths, long minContigLength,
-                             long minReferenceLength, String kind) {
+    static Genome makeGenome(String key, List<String> molecules, List<Long> lengths, List<String> types,
+                             List<String> labels, long minContigLength, long minReferenceLength, String kind) {
         ArrayList<String> names = new ArrayList<String>();
         ArrayList<Long> kept = new ArrayList<Long>();
+        ArrayList<String> keptTypes = new ArrayList<String>();
+        ArrayList<String> keptLabels = new ArrayList<String>();
         long whole = 0;
         for (long l : lengths) {
             whole += l;
@@ -174,6 +217,8 @@ public class GenomeTable implements GenomeLookup {
             if (lengths.get(i) >= minLength) {
                 names.add(molecules.get(i));
                 kept.add(lengths.get(i));
+                keptTypes.add(types == null ? null : types.get(i));
+                keptLabels.add(labels == null ? null : labels.get(i));
                 total += lengths.get(i);
             }
         }
@@ -184,7 +229,8 @@ public class GenomeTable implements GenomeLookup {
         for (int i=0; i<l.length; i++) {
             l[i] = kept.get(i);
         }
-        return new Genome(key.substring(2), groupType(key), names.toArray(new String[0]), l, kind);
+        return new Genome(key.substring(2), groupType(key), names.toArray(new String[0]), l, kind,
+                          keptTypes.toArray(new String[0]), keptLabels.toArray(new String[0]));
     }
     
     /**
@@ -211,9 +257,18 @@ public class GenomeTable implements GenomeLookup {
         private final long length;
         private final int largestMolecule;
         private final String organelle;
+        private final String[] moleculeTypes;
+        private final String[] moleculeLabels;
 
         Genome(String id, String grouping, String[] names, long[] lengths, String organelle) {
+            this(id, grouping, names, lengths, organelle, new String[names.length], new String[names.length]);
+        }
+        
+        Genome(String id, String grouping, String[] names, long[] lengths, String organelle,
+               String[] types, String[] labels) {
             this.id = id;
+            this.moleculeTypes = types;
+            this.moleculeLabels = labels;
             this.grouping = grouping;
             this.organelle = organelle;
             this.moleculeNames = names;
@@ -243,6 +298,22 @@ public class GenomeTable implements GenomeLookup {
         /** KIND_MITOCHONDRION or KIND_PLASTID for an organelle genome, otherwise null. */
         public String getOrganelle() { return organelle; }
         public boolean isOrganelle() { return organelle != null; }
+        /** Type of a sequence (TYPE_CHROMOSOME, TYPE_PLASMID, an organelle kind) or null if unknown. */
+        public String getContigType(int i) { return moleculeTypes[i]; }
+        /** Short name of a sequence ("1", "X", "pO157") or null if unknown. */
+        public String getContigLabel(int i) { return moleculeLabels[i]; }
+        /**
+         * TYPE_CHROMOSOME if every sequence of the genome is known to be a chromosome, so it can be
+         * described as chromosomes rather than sequences; otherwise null.
+         */
+        public String getSequenceType() {
+            for (String t : moleculeTypes) {
+                if (!TYPE_CHROMOSOME.equals(t)) {
+                    return null;
+                }
+            }
+            return moleculeTypes.length > 0 ? TYPE_CHROMOSOME : null;
+        }
     }
 
     /**
@@ -275,12 +346,16 @@ public class GenomeTable implements GenomeLookup {
         String molecule;
         long length;
         String kind;
+        String type;
+        String label;
 
-        Row(String a, String m, long l, String k) {
+        Row(String a, String m, long l, String k, String t, String n) {
             accession = a;
             molecule = m;
             length = l;
             kind = k;
+            type = t;
+            label = n;
         }
     }
 
@@ -326,7 +401,7 @@ public class GenomeTable implements GenomeLookup {
                     rows = new ArrayList<Row>(1);
                     groups.put(key, rows);
                 }
-                rows.add(new Row(accession, molecule, length, kind));
+                rows.add(new Row(accession, molecule, length, kind, parseType(f), parseName(f)));
             }
         }
 
@@ -337,12 +412,20 @@ public class GenomeTable implements GenomeLookup {
     
     private void buildGenome(String key, ArrayList<Row> rows, long minContigLength, long minReferenceLength) {
         // Unique molecules in file order
-        LinkedHashMap<String, Long> molecules = new LinkedHashMap<String, Long>();
+        LinkedHashMap<String, Row> molecules = new LinkedHashMap<String, Row>();
         for (Row r : rows) {
-            molecules.putIfAbsent(r.molecule, r.length);
+            molecules.putIfAbsent(r.molecule, r);
+        }
+        ArrayList<Long> lengths = new ArrayList<Long>();
+        ArrayList<String> types = new ArrayList<String>();
+        ArrayList<String> labels = new ArrayList<String>();
+        for (Row r : molecules.values()) {
+            lengths.add(r.length);
+            types.add(r.type);
+            labels.add(r.label);
         }
         
-        Genome genome = makeGenome(key, new ArrayList<String>(molecules.keySet()), new ArrayList<Long>(molecules.values()),
+        Genome genome = makeGenome(key, new ArrayList<String>(molecules.keySet()), lengths, types, labels,
                                    minContigLength, minReferenceLength, rows.get(0).kind);
         if (genome == null) {
             return;

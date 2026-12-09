@@ -66,17 +66,33 @@ _spread = {573: {"genome": "GCF_000240185.1", "grouping": "assembly", "refLength
                  "spreadRatio": 0.98, "nGenomes": 1}}
 
 
+
+# readStats on P8, as the engine writes it for BLAST runs: Klebsiella pneumoniae reads match their best hits
+# poorly (low identity), which also drags down its genus; E. coli matches as well as the sample overall.
+_rstats = {573: {"reads": 40, "meanLength": 3100.0, "meanQ": 12.4, "meanIdentity": 88.1, "meanQueryCoverage": 90.2},
+           570: {"reads": 45, "meanLength": 3150.0, "meanQ": 12.5, "meanIdentity": 89.0, "meanQueryCoverage": 90.5},
+           562: {"reads": 30, "meanLength": 4000.0, "meanQ": 13.1, "meanIdentity": 96.5, "meanQueryCoverage": 93.0},
+           1: {"reads": 900, "meanLength": 3900.0, "meanQ": 13.0, "meanIdentity": 96.2, "meanQueryCoverage": 92.8}}
+
+
 def _add_spread(node):
     if node.get("ncbiID") in _spread:
         node["genomeSpread"] = _spread[node["ncbiID"]]
+    if node.get("ncbiID") in _rstats:
+        node["readStats"] = _rstats[node["ncbiID"]]
     for c in node.get("children", []) or []:
         _add_spread(c)
 
 
-for _tf in next((sorted(tmp.glob("BAMBI_P8_*"))[0] / "marti").iterdir()).glob("tree_ms*.json"):
+_p8_dir = next((sorted(tmp.glob("BAMBI_P8_*"))[0] / "marti").iterdir())
+for _tf in _p8_dir.glob("tree_ms*.json"):
     _t = json.loads(_tf.read_text())
     _add_spread(_t["tree"])
     _tf.write_text(json.dumps(_t))
+_sj = json.loads((_p8_dir / "sample.json").read_text())
+_sj["sample"]["readStats"] = {"reads": 900, "meanLength": 3900.0, "meanQ": 13.0, "meanIdentity": 96.2,
+                              "meanQueryCoverage": 92.8}
+(_p8_dir / "sample.json").write_text(json.dumps(_sj))
 
 os.environ["MARTI_DIRS"] = str(tmp)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -314,6 +330,31 @@ async def main():
                                                                  "reference": ["BAMBI_P8_1D_19092017"]}))
     assert "error" in few and few["low_genome_spread"]["taxa"][0]["taxid"] == 573
     print("  low genome spread returned even with too few reference samples")
+    poor = un["poor_alignment"]
+    assert poor["available"] and [t["taxid"] for t in poor["taxa"]] == [573], poor
+    assert poor["taxa"][0]["flags"] == ["low_identity"] and poor["sample"]["mean_identity"] == 96.2
+    poor_rows = {r["taxon"]: r["poor_alignment_taxa"] for r in
+                 un["elevated_vs_reference"] + un["present_only_in_target_ge5_reads"] if r.get("poor_alignment")}
+    print("  poor alignment:", [(t["taxon"], t["mean_identity"]) for t in poor["taxa"]], "| flagged rows:", poor_rows)
+    assert poor_rows.get("Klebsiella") == ["Klebsiella pneumoniae"], poor_rows
+    loose = await call("unusual_features", target="BAMBI_P8_1D_19092017", reference_project="bambi",
+                       identity_gap=10.0)
+    assert loose["poor_alignment"]["taxa"] == []
+    assert other["poor_alignment"]["available"] is False
+    assert few["poor_alignment"]["taxa"][0]["taxid"] == 573
+    # A Kraken2/Centrifuge-style sample has read length and quality but no identity or coverage
+    _kr = MartiStore([tmp]).get(keys[-1])
+    _kj = json.loads((_kr.json_dir / "sample.json").read_text())
+    _kj["sample"]["readStats"] = {"reads": 100, "meanLength": 3000.0, "meanQ": 13.0}
+    (_kr.json_dir / "sample.json").write_text(json.dumps(_kj))
+    for _tf in _kr.json_dir.glob("tree_ms*.json"):
+        _t = json.loads(_tf.read_text())
+        _t["tree"]["readStats"] = {"reads": 100, "meanLength": 3000.0, "meanQ": 13.0}
+        _tf.write_text(json.dumps(_t))
+    from marti_llm import analysis as _A
+    _pa = _A.poor_alignment(MartiStore([tmp]).get(keys[-1]))
+    assert _pa["available"] is False and "Kraken2" in _pa["reason"], _pa
+    print("  poor alignment unavailable for a sample with only length and quality")
     print("  empty sections refused; write_narrative prompt OK")
 
     # error path returns data, not an exception

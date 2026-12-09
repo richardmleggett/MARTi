@@ -288,6 +288,12 @@ public class SampleMetaData {
         sampleObjectBuilder.add("sequencingStatus", "Complete");
         sampleObjectBuilder.add("martiStatus", martiComplete ? "Complete":"Processing");
         sampleObjectBuilder.add("analysis", analysisObjectBuilder);
+        if (options.getResults() != null) {
+            JsonObjectBuilder readStatsBuilder = options.getResults().getReadStats().getSampleJson(barcode);
+            if (readStatsBuilder != null) {
+                sampleObjectBuilder.add("readStats", readStatsBuilder);
+            }
+        }
 
         //options.getLog().println("readsPassedFilter1 = "+readsPassedFilter+" ReadsPassedFilter2 = "+readsPassedFilterByChunk);
         

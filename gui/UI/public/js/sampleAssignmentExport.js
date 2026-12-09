@@ -14,6 +14,12 @@
     }).join('\n');
   }
 
+  // A read stats value from a tree node, or '-' if the node has none
+  function readStatValue(node, field) {
+    var rs = node.readStats;
+    return rs && typeof rs[field] === 'number' ? rs[field] : '-';
+  }
+
   function buildSampleAssignmentExport(selectedSamples, treeResponses, options) {
     var treeBySample = new Map();
     (treeResponses || []).forEach(function(sample) {
@@ -31,6 +37,10 @@
       ['summedCount', 'Summed read count', function(node) { return node.summedValue; }],
       ['meanIdentity', 'Mean identity', function(node) { return node.meanIdentity == null ? '-' : node.meanIdentity; }],
       ['meanMaxIdentity', 'Mean max identity', function(node) { return node.meanMaxIdentity == null ? '-' : node.meanMaxIdentity; }],
+      ['readMeanLength', 'Mean read length', function(node) { return readStatValue(node, 'meanLength'); }],
+      ['readMeanQ', 'Mean read quality', function(node) { return readStatValue(node, 'meanQ'); }],
+      ['readMeanIdentity', 'Best-hit identity', function(node) { return readStatValue(node, 'meanIdentity'); }],
+      ['readMeanQueryCoverage', 'Best-hit query coverage', function(node) { return readStatValue(node, 'meanQueryCoverage'); }],
       ['genomeSpread', 'Genome spread ratio', function(node) {
         var s = node.genomeSpread;
         return s && typeof s.spreadRatio === 'number' ? s.spreadRatio : '-';

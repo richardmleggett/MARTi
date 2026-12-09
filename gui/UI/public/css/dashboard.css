@@ -258,3 +258,30 @@ thead > tr > th.widerColumn{
 .genomeSpreadStripYAxis { stroke: #858796; stroke-width: 1; }
 .genomeSpreadStripYMax { font-weight: 700; }
 .genomeSpreadDisclaimer { font-size: 0.75rem; font-style: italic; color: #858796; margin-top: 0.4rem; }
+.genomeSpreadStripLabel { fill: #5a5c69; }
+
+/* Read stats: taxa table columns and the Reads block in the taxon panel */
+.taxaColumnsMenu .dropdown-item { cursor: pointer; font-size: 0.85rem; }
+.taxaColumnsMenu input { margin-right: 0.35rem; }
+.taxaColumnsMenu .taxaColumnNoData { color: #b7b9cc; }
+.taxonPanelHeading, .readStatsHeading { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #858796; margin: 0.25rem 0; }
+.readStatsHeadingNote { font-weight: 400; text-transform: none; letter-spacing: 0; margin-left: 0.35rem; }
+/* Genome coverage and Reads side by side when there's room, otherwise stacked */
+.taxonPanelSections { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 2.5rem; }
+.taxonPanelSection { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.genomeSpreadSection { max-width: 34rem; }
+.readStatsBody { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; }
+.readStatsNone { color: #b7b9cc; }
+.readStatsValue { padding: 0 0.25rem; border-radius: 0.2rem; }
+.readStats-moderate { background-color: #fdf0c8; color: #6b5300; }
+.readStats-poor { background-color: #f9d3cf; color: #8a1f14; }
+.readStatsTable { border-collapse: collapse; line-height: 1.35; }
+.readStatsTable th, .readStatsTable td { padding: 0 0.75rem 0 0; text-align: right; white-space: nowrap; }
+.readStatsTable th:first-child, .readStatsTable td:first-child { text-align: left; }
+.readStatsTable th { font-weight: 600; color: #858796; }
+.readStatsHistWrap { margin-top: 0.1rem; }
+.readStatsHistCaption { font-size: 0.7rem; color: #858796; max-width: 300px; line-height: 1.2; }
+.readStatsHistBg { fill: #f8f9fc; stroke: #d1d3e2; stroke-width: 1; }
+.readStatsHistBar { fill: #4e73df; }
+.readStatsHistSample { stroke: #e74a3b; stroke-width: 1.5; stroke-dasharray: 3,2; }
+.readStatsHistAxis { font-size: 10px; fill: #858796; }

@@ -38,6 +38,7 @@
    guicompare
    diversity
    genomespread
+   readstats
    downstream
 
 .. toctree::

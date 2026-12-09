@@ -34,7 +34,7 @@ test('table cell shows the ratio, or the read count when too few reads', () => {
 test('tooltip mentions contigs and other genomes', () => {
   const t = gs.spreadTooltip(entry);
   assert.match(t, /52 of 1,000 bins/);
-  assert.match(t, /Reads on 1 of 2 contigs/);
+  assert.match(t, /Reads on 1 of 2 sequences/);
   assert.match(t, /2 other genomes also hit/);
 });
 
@@ -90,4 +90,61 @@ test('strip y-axis is labelled with the most reads in one column, and 0', () => 
 test('coverage panel ends with the development disclaimer', () => {
   const panel = gs.panelHtml('Escherichia coli', entry);
   assert.match(panel, /genomeSpreadDisclaimer">Genome coverage is a development feature and results should be approached with caution\.<\/div>$/);
+});
+
+const vibrio = {
+  name: 'Vibrio cholerae', genome: 'GCF_000006745.1', grouping: 'assembly', sequenceType: 'chromosome',
+  refLength: 4033464, nContigs: 2, contigsHit: 2, reads: 60, bins: 1000, binsOccupied: 57, binsExpected: 58.3,
+  spreadRatio: 0.98, nGenomes: 1,
+  contigs: [
+    { id: 'NC_002505.1', startBin: 0, length: 2961149, reads: 45, largest: true, type: 'chromosome', name: 'I' },
+    { id: 'NC_002506.1', startBin: 734, length: 1072315, reads: 15, largest: false, type: 'chromosome', name: 'II' }
+  ],
+  counts: [[10, 5], [400, 40], [800, 15]], otherGenomes: []
+};
+
+test('genomes of chromosomes are described as chromosomes, and named on the strip', () => {
+  assert.match(gs.spreadTooltip(vibrio), /Reads on 2 of 2 chromosomes/);
+  const svg = gs.stripSvg(vibrio, 400, 48);
+  assert.match(svg, /genomeSpreadStripLabel">I<title>NC_002505\.1, chromosome/);
+  assert.match(svg, /genomeSpreadStripLabel">II<title>/);
+  // Largest chromosome is 73% of the genome: not shaded
+  assert.doesNotMatch(svg, /genomeSpreadStripLargest/);
+  const panel = gs.panelHtml('Vibrio cholerae', vibrio);
+  assert.match(panel, /reads on 2 of 2 chromosomes/);
+  assert.match(panel, /Reads per chromosome: I \(45\), II \(15\)/);
+});
+
+test('chromosome plus plasmid: described as sequences, plasmid marked, chromosome shaded', () => {
+  const eco = { ...entry, sequenceType: undefined, contigs: [
+    { id: 'NC_000913.3', startBin: 0, length: 4641652, reads: 57, largest: true, type: 'chromosome' },
+    { id: 'NC_PL.1', startBin: 979, length: 100000, reads: 3, largest: false, type: 'plasmid', name: 'pO157' }] };
+  const panel = gs.panelHtml('E. coli', eco);
+  assert.match(panel, /Reads per sequence: NC_000913\.3 \(57\), pO157 \[plasmid\] \(3\)/);
+  const svg = gs.stripSvg(eco, 400, 48);
+  assert.match(svg, /genomeSpreadStripLargest"><title>NC_000913\.3 \(largest chromosome/);
+  // The plasmid's segment is too narrow for its name, so it isn't labelled
+  assert.doesNotMatch(svg, /genomeSpreadStripLabel">pO157/);
+});
+
+test('many sequences: no names on the strip, panel lists those with most reads', () => {
+  const contigs = [];
+  for (let i = 0; i < 30; i++) {
+    contigs.push({ id: 'ctg' + i, startBin: i * 33, length: 150000, reads: i === 5 ? 20 : (i < 12 ? 1 : 0), largest: i === 0 });
+  }
+  const draft = { ...entry, nContigs: 30, contigsHit: 12, contigs, sequenceType: undefined };
+  assert.doesNotMatch(gs.stripSvg(draft, 400, 48), /genomeSpreadStripLabel/);
+  const panel = gs.panelHtml('Draft', draft);
+  assert.match(panel, /Reads per sequence: ctg5 \(20\), /);
+  assert.match(panel, /and 20 more sequences/);
+});
+
+test('panel can leave out genome coverage when the sample can\'t have it', () => {
+  const panel = gs.panelHtml('E. coli', null, 'not available', '<div class="readStatsBlock">R</div>', { showCoverage: false });
+  assert.doesNotMatch(panel, /Genome coverage/);
+  assert.doesNotMatch(panel, /genomeSpreadDisclaimer/);
+  assert.match(panel, /taxonPanelSections"><div class="readStatsBlock">R<\/div><\/div>$/);
+  const empty = gs.panelHtml('E. coli', null, 'Nothing here', '', { showCoverage: false });
+  assert.match(empty, /Nothing here/);
+  assert.doesNotMatch(empty, /Genome coverage/);
 });

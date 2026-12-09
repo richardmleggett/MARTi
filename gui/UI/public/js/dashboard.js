@@ -25,14 +25,19 @@ socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
             }
             return genomeSpread.spreadCellHtml(data);
           }
-        }
+        },
+        readStatsColumn('meanLength'),
+        readStatsColumn('meanQ'),
+        readStatsColumn('meanIdentity'),
+        readStatsColumn('meanQueryCoverage')
       ],
       "columnDefs": [
         // { "targets": [0,1,2,3,4], "className": "dt-center"},
         { "targets": [2], "className": 'text-nowrap' },
         { "targets": [1,3,4,5], "className": "dt-right"},
         { "targets": [0,2], "className": "dt-left"},
-        { "targets": [6], "className": "dt-center", "type": "num"}
+        { "targets": [GENOME_SPREAD_COLUMN], "className": "dt-center", "type": "num", "visible": false},
+        { "targets": READ_STATS_COLUMNS, "className": "dt-right", "type": "num", "visible": false}
           // {
           //     "targets": [ 6 ],
           //     "visible": false,
@@ -50,6 +55,7 @@ socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
                                   return dashboardSampleName + '_Taxonomic_Table_' + d + "_" + t;
                               },
                   className: 'd-none',
+                  exportOptions: { columns: ':visible', orthogonal: 'export' },
                   attr:  {
                       id: 'taxaCopyButton'
                       }
@@ -62,6 +68,7 @@ socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
                                   return dashboardSampleName + '_Taxonomic_Table_' + d + "_" + t;
                               },
                   className: 'd-none',
+                  exportOptions: { columns: ':visible', orthogonal: 'export' },
                   attr:  {
                       id: 'taxaCsvButton'
                       }
@@ -85,6 +92,8 @@ socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
     $('#genomeSpreadPanel').on('click', '.genomeSpreadClose', function() {
       hideGenomeSpreadPanel();
     });
+
+    initialiseReadStatsColumns();
 
     $("#dataTableSearchBox").keyup(function() {
     taxonomyDataTable.search(this.value).draw();
@@ -563,6 +572,12 @@ socket.on('dashboard-meta-response', function(data) {
   }
 
   dashboardSampleData = data.sample;
+  if (typeof taxonomyDataTable !== 'undefined' && taxonomyDataTable) {
+    // Read stats cells are judged against the sample's own values, and which columns can be shown
+    // depends on which values the sample has
+    applyReadStatsColumnVisibility(false);
+    taxonomyDataTable.rows().invalidate().draw(false);
+  }
   let martiVersion = data.meta.martiVersion;
 
   $("#dashboardSampleName").text(dashboardSampleData.id);
@@ -866,6 +881,7 @@ function taxaAtRank(d) {
 
 };
 taxaAtRank(data);
+updateGenomeSpreadColumn(treeHasGenomeSpread(data));
 
 
 
@@ -906,6 +922,7 @@ donutUpdate(returnTopTaxa(donutNodesWithHigherTaxa));
 
 
   taxonomyDataTable.clear();
+  dashboardReadStatsByTaxid = {};
 
 
   donutNodes.forEach(function(d) {
@@ -923,7 +940,11 @@ donutUpdate(returnTopTaxa(donutNodesWithHigherTaxa));
 
     var rowID = d.name.replace(/ /g, "_").replace(/\./g, "_");
 
-     var rowNode = taxonomyDataTable.row.add([d.name,ncbiUrl,d.ncbiRank,thousandsSeparators(d.value),thousandsSeparators(d.summedValue),d.percOfRootTotal.toFixed(2),d.genomeSpread || null]).node();
+     var rs = d.readStats || null;
+     if (rs && d.ncbiID != null) {
+       dashboardReadStatsByTaxid[d.ncbiID] = rs;
+     }
+     var rowNode = taxonomyDataTable.row.add([d.name,ncbiUrl,d.ncbiRank,thousandsSeparators(d.value),thousandsSeparators(d.summedValue),d.percOfRootTotal.toFixed(2),d.genomeSpread || null,rs,rs,rs,rs]).node();
      rowNode.id = rowID;
      rowNode.setAttribute('data-taxid', d.ncbiID);
      rowNode.setAttribute('data-name', d.name);
@@ -1758,5 +1779,143 @@ socket.on('dashboard-genomeSpread-response', function(data) {
     message = 'No coverage data for this taxon. Only taxa at species level or below with at least ' +
               data.minReads + ' reads placed on a reference genome are shown.';
   }
-  $('#genomeSpreadPanel').html(genomeSpread.panelHtml(genomeSpreadShownTaxon.name, data.entry, message)).show();
+  // Leave out sections the sample can never have: genome coverage without a genome reference table
+  // (and never for Kraken2 or Centrifuge), read statistics for runs from before they were added
+  var sampleReadStats = dashboardSampleReadStats();
+  var nodeReadStats = dashboardReadStatsByTaxid[genomeSpreadShownTaxon.taxid] || null;
+  var readsHtml = sampleReadStats ? readStats.blockHtml(nodeReadStats, sampleReadStats) : '';
+  if (!data.available && !readsHtml) {
+    message = 'Neither genome coverage nor read statistics are available for this sample.';
+  }
+  $('#genomeSpreadPanel').html(genomeSpread.panelHtml(genomeSpreadShownTaxon.name, data.entry, message, readsHtml,
+                                                      { showCoverage: !!data.available })).show();
 });
+
+// ---------------------------------------------------------------- read stats columns
+// Mean read length, read quality, identity and query coverage. Hidden by default; the Columns menu
+// shows them, and the choice is remembered in this browser.
+var READ_STATS_COLUMNS = [7, 8, 9, 10];
+var READ_STATS_STORAGE_KEY = 'martiTaxaTableReadStatsColumns';
+var dashboardReadStatsByTaxid = {};
+
+function dashboardSampleReadStats() {
+  return (typeof dashboardSampleData !== 'undefined' && dashboardSampleData && dashboardSampleData.readStats) || null;
+}
+
+function readStatsColumn(field) {
+  return {
+    "title": readStats.LABELS[field],
+    "render": function(data, type) {
+      if (type === 'sort' || type === 'type') {
+        return readStats.sortValue(data, field);
+      }
+      if (type === 'filter' || type === 'export') {
+        var text = readStats.formatValue(field, data ? data[field] : null);
+        return text === '-' ? '' : text.replace(/,/g, '');
+      }
+      return readStats.cellHtml(data, dashboardSampleReadStats(), field);
+    }
+  };
+}
+
+function loadReadStatsColumnChoice() {
+  try {
+    var saved = JSON.parse(window.localStorage.getItem(READ_STATS_STORAGE_KEY) || '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveReadStatsColumnChoice(fields) {
+  try {
+    window.localStorage.setItem(READ_STATS_STORAGE_KEY, JSON.stringify(fields));
+  } catch (e) {
+    // Storage unavailable: the choice just isn't remembered
+  }
+}
+
+// A column is shown when it has been chosen and the sample has that value: Kraken2 and Centrifuge
+// runs have read length and quality but no identity or coverage, and older runs have none. Values the
+// sample doesn't have are greyed out in the menu, and the choice is kept for samples that do.
+function applyReadStatsColumnVisibility(redraw) {
+  var shown = loadReadStatsColumnChoice();
+  var sampleStats = dashboardSampleReadStats();
+  readStats.FIELDS.forEach(function(field, i) {
+    var available = !!sampleStats && typeof sampleStats[field] === 'number';
+    var visible = available && shown.indexOf(field) >= 0;
+    taxonomyDataTable.column(READ_STATS_COLUMNS[i]).visible(visible, false);
+    var $box = $('#taxaColumnsMenu input[data-field="' + field + '"]');
+    $box.prop('checked', visible).prop('disabled', !available);
+    $box.closest('label').toggleClass('taxaColumnNoData', !available)
+        .attr('title', available ? '' : (sampleStats ? 'Not available for this classifier' : 'No read statistics for this sample'));
+  });
+  if (redraw) {
+    taxonomyDataTable.columns.adjust().draw(false);
+  }
+}
+
+function initialiseReadStatsColumns() {
+  applyReadStatsColumnVisibility(true);
+
+  $('#taxaColumnsMenu').on('click', function(e) {
+    e.stopPropagation();
+  });
+  $('#taxaColumnsMenu').on('change', 'input[data-column="genomeSpread"]', function() {
+    taxonomyDataTable.column(GENOME_SPREAD_COLUMN).visible(this.checked);
+    saveGenomeSpreadColumnChoice(this.checked ? 'auto' : 'off');
+  });
+  $('#taxaColumnsMenu').on('change', 'input[data-field]', function() {
+    var field = this.getAttribute('data-field');
+    var i = readStats.FIELDS.indexOf(field);
+    if (i < 0) { return; }
+    taxonomyDataTable.column(READ_STATS_COLUMNS[i]).visible(this.checked);
+    // Change only this field, so choices for values this sample doesn't have are kept
+    var chosen = loadReadStatsColumnChoice().filter(function(f) { return f !== field; });
+    if (this.checked) { chosen.push(field); }
+    saveReadStatsColumnChoice(chosen);
+  });
+}
+
+// ---------------------------------------------------------------- genome spread column
+// Shown automatically when the sample has genome spread data and hidden when it hasn't. Unticking it in
+// the Columns menu keeps it hidden (remembered in this browser) until it is ticked again.
+var GENOME_SPREAD_COLUMN = 6;
+var GENOME_SPREAD_STORAGE_KEY = 'martiTaxaTableGenomeSpreadColumn';
+var genomeSpreadDataShown = null;  // whether the last tree had genome spread data (null before the first)
+
+function treeHasGenomeSpread(node) {
+  if (!node) { return false; }
+  if (node.genomeSpread) { return true; }
+  return (node.children || []).some(treeHasGenomeSpread);
+}
+
+function loadGenomeSpreadColumnChoice() {
+  try {
+    return window.localStorage.getItem(GENOME_SPREAD_STORAGE_KEY) === 'off' ? 'off' : 'auto';
+  } catch (e) {
+    return 'auto';
+  }
+}
+
+function saveGenomeSpreadColumnChoice(choice) {
+  try {
+    window.localStorage.setItem(GENOME_SPREAD_STORAGE_KEY, choice);
+  } catch (e) {
+    // Storage unavailable: the choice just isn't remembered
+  }
+}
+
+// Called on every tree update. The column is only switched when data appears or disappears (or for the
+// first tree), so ticking it by hand isn't undone by the next update of a running sample.
+function updateGenomeSpreadColumn(hasData) {
+  var $box = $('#taxaColumnsMenu input[data-column="genomeSpread"]');
+  $box.closest('label').attr('title', hasData ? '' : 'No genome spread data for this sample');
+  $box.closest('label').toggleClass('taxaColumnNoData', !hasData);
+  $box.prop('disabled', !hasData);
+  if (hasData === genomeSpreadDataShown) { return; }
+  genomeSpreadDataShown = hasData;
+  var visible = hasData && loadGenomeSpreadColumnChoice() !== 'off';
+  taxonomyDataTable.column(GENOME_SPREAD_COLUMN).visible(visible, false);
+  $box.prop('checked', visible);
+}

@@ -372,7 +372,7 @@ public class ReadFilterSample {
                                 bpInChunk += seq.length();
                                 writtenReadLengths.add(seq.length());
                                 chunkReadLengths.add(seq.length());
-                                readStatistics.addReadLength(barcode, readID, seq.length(), true);
+                                readStatistics.addRead(barcode, readID, seq.length(), meanQ, true);
 
                                 if (readCountInChunk == options.getReadsPerBlast()) {
                                     endChunks();

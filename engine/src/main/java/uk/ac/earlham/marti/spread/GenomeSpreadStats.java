@@ -271,6 +271,9 @@ public class GenomeSpreadStats {
         if (g.isOrganelle()) {
             b.add("organelle", g.getOrganelle());
         }
+        if (g.getSequenceType() != null) {
+            b.add("sequenceType", g.getSequenceType());
+        }
         b.add("refLength", g.getLength());
         b.add("nContigs", g.getNumberOfContigs());
         b.add("contigsHit", gc.getContigsHit());
@@ -334,12 +337,19 @@ public class GenomeSpreadStats {
         Collections.sort(marks);
         JsonArrayBuilder contigs = Json.createArrayBuilder();
         for (int i : marks) {
-            contigs.add(Json.createObjectBuilder()
+            JsonObjectBuilder c = Json.createObjectBuilder()
                 .add("id", g.getContigName(i))
                 .add("startBin", (int)((g.getContigOffset(i) * gc.getNumberOfBins()) / g.getLength()))
                 .add("length", g.getContigLength(i))
                 .add("reads", gc.getContigReads(i))
-                .add("largest", i == g.getLargestContig()));
+                .add("largest", i == g.getLargestContig());
+            if (g.getContigType(i) != null) {
+                c.add("type", g.getContigType(i));
+            }
+            if (g.getContigLabel(i) != null) {
+                c.add("name", g.getContigLabel(i));
+            }
+            contigs.add(c);
         }
         b.add("contigs", contigs);
         if (g.getNumberOfContigs() > marks.size()) {

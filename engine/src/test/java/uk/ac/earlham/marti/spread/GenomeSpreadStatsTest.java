@@ -39,8 +39,8 @@ class GenomeSpreadStatsTest {
         Path f = Files.createTempFile("genometable", ".tsv");
         Files.writeString(f,
             "#MARTiGenomeTable\tversion=1\ttaxidGrouping=no\tsource=test\n" +
-            "NC_COLI.1\tGCF_COLI\t83333\t4000000\tNC_COLI.1\n" +
-            "NC_PLAS.1\tGCF_COLI\t83333\t100000\tNC_PLAS.1\n" +
+            "NC_COLI.1\tGCF_COLI\t83333\t4000000\tNC_COLI.1\tchromosome\t-\n" +
+            "NC_PLAS.1\tGCF_COLI\t83333\t100000\tNC_PLAS.1\tplasmid\tpCOLI\n" +
             "NC_FERG.1\tGCF_FERG\t564\t4500000\tNC_FERG.1\n" +
             "NC_FERGMT.1\tGCF_FERG\t564\t16000\tNC_FERGMT.1\tmitochondrion\n" +
             "NC_FERG2.1\tGCF_FERG2\t564\t4400000\tNC_FERG2.1\n");
@@ -140,6 +140,11 @@ class GenomeSpreadStatsTest {
         assertEquals(2, contigs.size());
         assertTrue(contigs.getJsonObject(0).getBoolean("largest"));
         assertEquals(975, contigs.getJsonObject(1).getInt("startBin"));
+        assertEquals("plasmid", contigs.getJsonObject(1).getString("type"));
+        assertEquals("pCOLI", contigs.getJsonObject(1).getString("name"));
+        assertEquals("chromosome", contigs.getJsonObject(0).getString("type"));
+        assertFalse(contigs.getJsonObject(0).containsKey("name"));
+        assertFalse(coli.containsKey("sequenceType"), "Chromosome plus plasmid isn't all chromosomes");
         assertEquals(0, coli.getJsonArray("otherGenomes").size());
         assertEquals(3, file.getJsonObject("meta").getInt("readsPlaced"));
     }

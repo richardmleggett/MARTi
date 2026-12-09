@@ -31,13 +31,15 @@ class GenomeTableIndexTest {
           .append("\tsortedBy=normalisedAccession\tgroups=test.genometable.groups\tsource=test\n");
         sb.append("#accession\tgroup_id\ttaxid\tlength\tmolecule\n");
         TreeMap<String, LinkedHashMap<String, String>> members = new TreeMap<String, LinkedHashMap<String, String>>();
+        // molecule -> "length\tkind\tname" as the groups file holds it
         for (String[] r : sorted.values()) {
             sb.append(String.join("\t", r)).append('\n');
             String key = GenomeTable.groupKey(r[1], r[2], r[4], taxidGrouping, GenomeTable.parseKind(r));
-            members.computeIfAbsent(key, k -> new LinkedHashMap<String, String>()).putIfAbsent(r[4], r[3]);
+            members.computeIfAbsent(key, k -> new LinkedHashMap<String, String>())
+                   .putIfAbsent(r[4], r[3] + "\t" + (r.length > 5 ? r[5] : "-") + "\t" + (r.length > 6 ? r[6] : "-"));
         }
         Files.writeString(table, sb.toString());
-        StringBuilder gb = new StringBuilder("#MARTiGenomeGroups\tversion=1\n#key\tmolecule\tlength\n");
+        StringBuilder gb = new StringBuilder("#MARTiGenomeGroups\tversion=2\n#key\tmolecule\tlength\tkind\tname\n");
         for (String key : members.keySet()) {
             if (members.get(key).size() > 1) {
                 for (String m : members.get(key).keySet()) {
@@ -62,6 +64,14 @@ class GenomeTableIndexTest {
                 if (random.nextBoolean()) {
                     rows.add(new String[] {genbank, "GCF_" + g + ".1", "1000" + g, Long.toString(length), refseq});
                 }
+            }
+        }
+        // Assemblies of named chromosomes and a plasmid
+        for (int g=0; g<15; g++) {
+            rows.add(new String[] {"NC_CHA" + g + ".1", "GCF_M" + g + ".1", "600" + g, "3000000", "NC_CHA" + g + ".1", "chromosome", "1"});
+            rows.add(new String[] {"NC_CHB" + g + ".1", "GCF_M" + g + ".1", "600" + g, "1000000", "NC_CHB" + g + ".1", "chromosome", "II"});
+            if (g % 2 == 0) {
+                rows.add(new String[] {"NC_PLS" + g + ".1", "GCF_M" + g + ".1", "600" + g, "90000", "NC_PLS" + g + ".1", "plasmid", "p" + g});
             }
         }
         // Assemblies with a mitochondrion, and small segmented viruses
@@ -117,6 +127,11 @@ class GenomeTableIndexTest {
                 assertEquals(a.getGenome().getNumberOfContigs(), b.getGenome().getNumberOfContigs(), q);
                 assertEquals(a.getIndex(), b.getIndex(), q);
                 assertEquals(a.getGenome().getOrganelle(), b.getGenome().getOrganelle(), q);
+                assertEquals(a.getGenome().getSequenceType(), b.getGenome().getSequenceType(), q);
+                for (int c=0; c<a.getGenome().getNumberOfContigs(); c++) {
+                    assertEquals(a.getGenome().getContigType(c), b.getGenome().getContigType(c), q);
+                    assertEquals(a.getGenome().getContigLabel(c), b.getGenome().getContigLabel(c), q);
+                }
                 assertEquals(a.toGenomePosition(1234), b.toGenomePosition(1234), q);
             }
             assertTrue(found > 100, "Expected most accessions to be found, got " + found);
