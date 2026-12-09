@@ -36,7 +36,7 @@ socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
         { "targets": [2], "className": 'text-nowrap' },
         { "targets": [1,3,4,5], "className": "dt-right"},
         { "targets": [0,2], "className": "dt-left"},
-        { "targets": [6], "className": "dt-center", "type": "num"},
+        { "targets": [GENOME_SPREAD_COLUMN], "className": "dt-center", "type": "num", "visible": false},
         { "targets": READ_STATS_COLUMNS, "className": "dt-right", "type": "num", "visible": false}
           // {
           //     "targets": [ 6 ],
@@ -879,6 +879,7 @@ function taxaAtRank(d) {
 
 };
 taxaAtRank(data);
+updateGenomeSpreadColumn(treeHasGenomeSpread(data));
 
 
 
@@ -1837,6 +1838,10 @@ function initialiseReadStatsColumns() {
   $('#taxaColumnsMenu').on('click', function(e) {
     e.stopPropagation();
   });
+  $('#taxaColumnsMenu').on('change', 'input[data-column="genomeSpread"]', function() {
+    taxonomyDataTable.column(GENOME_SPREAD_COLUMN).visible(this.checked);
+    saveGenomeSpreadColumnChoice(this.checked ? 'auto' : 'off');
+  });
   $('#taxaColumnsMenu').on('change', 'input[data-field]', function() {
     var field = this.getAttribute('data-field');
     var i = readStats.FIELDS.indexOf(field);
@@ -1848,4 +1853,46 @@ function initialiseReadStatsColumns() {
     });
     saveReadStatsColumnChoice(chosen);
   });
+}
+
+// ---------------------------------------------------------------- genome spread column
+// Shown automatically when the sample has genome spread data and hidden when it hasn't. Unticking it in
+// the Columns menu keeps it hidden (remembered in this browser) until it is ticked again.
+var GENOME_SPREAD_COLUMN = 6;
+var GENOME_SPREAD_STORAGE_KEY = 'martiTaxaTableGenomeSpreadColumn';
+var genomeSpreadDataShown = null;  // whether the last tree had genome spread data (null before the first)
+
+function treeHasGenomeSpread(node) {
+  if (!node) { return false; }
+  if (node.genomeSpread) { return true; }
+  return (node.children || []).some(treeHasGenomeSpread);
+}
+
+function loadGenomeSpreadColumnChoice() {
+  try {
+    return window.localStorage.getItem(GENOME_SPREAD_STORAGE_KEY) === 'off' ? 'off' : 'auto';
+  } catch (e) {
+    return 'auto';
+  }
+}
+
+function saveGenomeSpreadColumnChoice(choice) {
+  try {
+    window.localStorage.setItem(GENOME_SPREAD_STORAGE_KEY, choice);
+  } catch (e) {
+    // Storage unavailable: the choice just isn't remembered
+  }
+}
+
+// Called on every tree update. The column is only switched when data appears or disappears (or for the
+// first tree), so ticking it by hand isn't undone by the next update of a running sample.
+function updateGenomeSpreadColumn(hasData) {
+  var $box = $('#taxaColumnsMenu input[data-column="genomeSpread"]');
+  $box.closest('label').attr('title', hasData ? '' : 'No genome spread data for this sample');
+  $box.closest('label').toggleClass('taxaColumnNoData', !hasData);
+  if (hasData === genomeSpreadDataShown) { return; }
+  genomeSpreadDataShown = hasData;
+  var visible = hasData && loadGenomeSpreadColumnChoice() !== 'off';
+  taxonomyDataTable.column(GENOME_SPREAD_COLUMN).visible(visible, false);
+  $box.prop('checked', visible);
 }

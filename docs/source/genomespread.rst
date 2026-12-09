@@ -244,7 +244,9 @@ Where to see it
 ---------------
 
 * The taxa table on the dashboard has a **Genome spread** column: green (0.75 or more), amber (0.5 to 0.75), red
-  (below 0.5), or the read count when there are too few reads. Hover for details.
+  (below 0.5), or the read count when there are too few reads. Hover for details. The column appears automatically
+  when the sample has genome spread data and is hidden when it hasn't. To hide it anyway, untick *Genome spread* in
+  the *Columns* menu above the table; your browser remembers this until you tick it again.
 * Click a taxon in the taxa table to see a coverage strip showing where its reads landed on the genome:
 
   * The genome's sequences (chromosomes, plasmids or contigs) run along the strip in order, with a dashed line where

@@ -263,6 +263,7 @@ thead > tr > th.widerColumn{
 /* Read stats: taxa table columns and the Reads block in the taxon panel */
 .taxaColumnsMenu .dropdown-item { cursor: pointer; font-size: 0.85rem; }
 .taxaColumnsMenu input { margin-right: 0.35rem; }
+.taxaColumnsMenu .taxaColumnNoData { color: #b7b9cc; }
 .taxonPanelHeading, .readStatsHeading { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #858796; margin: 0.25rem 0; }
 .readStatsHeadingNote { font-weight: 400; text-transform: none; letter-spacing: 0; margin-left: 0.35rem; }
 /* Genome coverage and Reads side by side when there's room, otherwise stacked */

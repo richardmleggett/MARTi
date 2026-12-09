@@ -41,7 +41,9 @@ Taxonomy tab
   When genome spread is calculated (a development feature; see :ref:`genomespread`), the table also has a *Genome
   spread* column for species and strains: how evenly the taxon's reads are spread across its genome, coloured green,
   amber or red, or the read count when there are too few reads. Click a row to show a coverage strip below the table,
-  with where the reads landed on the genome and a summary. At genus level and above the column shows "-".
+  with where the reads landed on the genome and a summary. At genus level and above the column shows "-". The
+  column is shown automatically for samples with genome spread data and hidden for others; untick it in the
+  *Columns* menu to keep it hidden.
 
   For BLAST classifications, the *Columns* menu adds *Mean read length*, *Mean read quality*, *Best-hit identity* and
   *Best-hit query coverage* columns (see :ref:`readstats`). Identity and coverage well below the sample's own values
