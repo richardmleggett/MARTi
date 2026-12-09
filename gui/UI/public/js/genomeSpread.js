@@ -245,12 +245,21 @@
   }
 
   // Full panel content for one taxon (entry from genome_spread.json), or a message when there's none.
-  function panelHtml(taxonName, entry, message) {
+  // Panel for a taxon: genome coverage, then anything in extraHtml (the read stats section), side by
+  // side where the width allows, then the development disclaimer
+  function panelHtml(taxonName, entry, message, extraHtml) {
     var html = '<div class="d-flex justify-content-between align-items-start mb-1">' +
-               '<div><strong>Genome coverage: ' + escapeHtml(taxonName) + '</strong></div>' +
+               '<div><strong>' + escapeHtml(taxonName) + '</strong></div>' +
                '<button type="button" class="close genomeSpreadClose" aria-label="Close">&times;</button></div>';
+    html += '<div class="taxonPanelSections"><div class="taxonPanelSection genomeSpreadSection">';
+    html += '<div class="taxonPanelHeading">Genome coverage</div>';
     if (!entry) {
-      return html + '<div class="small text-gray-600">' + escapeHtml(message || 'No coverage data for this taxon.') + '</div>';
+      html += '<div class="small text-gray-600">' + escapeHtml(message || 'No coverage data for this taxon.') + '</div>';
+      html += '</div>' + (extraHtml || '') + '</div>';
+      if (extraHtml) {
+        html += '<div class="genomeSpreadDisclaimer">' + escapeHtml(DISCLAIMER) + '</div>';
+      }
+      return html;
     }
     var category = spreadCategory(entry);
     html += '<div class="genomeSpreadStripWrap">' + stripSvg(entry, 400, 48) + '</div>';
@@ -281,6 +290,7 @@
       }
     }
     html += '</div>';
+    html += '</div>' + (extraHtml || '') + '</div>';
     html += '<div class="genomeSpreadDisclaimer">' + escapeHtml(DISCLAIMER) + '</div>';
     return html;
   }

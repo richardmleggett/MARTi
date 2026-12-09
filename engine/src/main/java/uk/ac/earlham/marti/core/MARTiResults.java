@@ -38,6 +38,7 @@ import uk.ac.earlham.marti.kraken2.Kraken2ClassifierItem;
 import uk.ac.earlham.marti.spread.GenomeSpreadStats;
 import uk.ac.earlham.marti.spread.GenomeLookup;
 import uk.ac.earlham.marti.spread.GenomeTableLoader;
+import uk.ac.earlham.marti.readstats.ReadStatsCollector;
 
 /**
  * Represent overall results (essentially, taxonomic classifications) for all barcodes.
@@ -57,6 +58,7 @@ public class MARTiResults {
     private Hashtable<String, DiversitySnapshot> pendingDiversity = new Hashtable<String, DiversitySnapshot>();
     // Genome spread (null unless the classifying BLAST process has a genome reference table)
     private GenomeSpreadStats genomeSpread = null;
+    private ReadStatsCollector readStats = new ReadStatsCollector();
     
     /**
     * Class constructor.
@@ -105,6 +107,10 @@ public class MARTiResults {
         }
     }
     
+    public ReadStatsCollector getReadStats() {
+        return readStats;
+    }
+
     public GenomeSpreadStats getGenomeSpread() {
         return genomeSpread;
     }
@@ -135,6 +141,7 @@ public class MARTiResults {
             long taxon = hs.getAssignedTaxon();
             long readLength = options.getReadStatistics().getReadLength(bc, queryName, true);
             taxonomy.countRead(bc, taxon, readLength);            
+            readStats.registerRead(bc, hs, taxon, taxonomy, readLength, options.getReadStatistics().getReadQuality(bc, queryName));
             if (genomeSpread != null) {
                 long startTime = System.nanoTime();
                 if (genomeSpread.registerRead(bc, hs, taxon, taxonomy)) {
@@ -215,13 +222,18 @@ public class MARTiResults {
             
             TaxonomyNodeData tnd = taxonomy.getNodeData(bc, n.getId());
             if (tnd != null) {
+                tnd.calculateMeans();
                 String meanStr = String.format("%.1f", tnd.getMeanMean());
                 String maxStr = String.format("%.1f", tnd.getMeanMax());
-                tnd.calculateMeans();
                 treeBuilder.add("meanIdentity", meanStr);
                 treeBuilder.add("meanMaxIdentity", maxStr);               
             }
             
+            JsonObjectBuilder readStatsBuilder = readStats.getTreeJson(bc, n.getId());
+            if (readStatsBuilder != null) {
+                treeBuilder.add("readStats", readStatsBuilder);
+            }
+
             if (genomeSpread != null) {
                 JsonObjectBuilder spreadBuilder = genomeSpread.getTreeJson(bc, n.getId());
                 if (spreadBuilder != null) {

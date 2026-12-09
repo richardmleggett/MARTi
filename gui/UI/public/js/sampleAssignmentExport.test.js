@@ -93,3 +93,17 @@ test('genome spread columns show the ratio, reads and reference, or "-" when mis
   assert.deepEqual(lines.find(row => row[1] === 'run1').slice(3), ['11', '0.91', '20', 'GCF_1.1']);
   assert.deepEqual(lines.find(row => row[1] === 'run2').slice(3), ['11', '-', '-', '-']);
 });
+
+test('read stats columns show the means, or "-" when missing', () => {
+  const withStats = JSON.parse(JSON.stringify(responses));
+  const species = withStats[0].tree.tree.children[0].children[0].children[0];
+  species.readStats = { reads: 20, meanLength: 1500.5, meanQ: 12.5, meanIdentity: 95.2, meanQueryCoverage: 88.1 };
+  const result = buildSampleAssignmentExport(samples, withStats, {
+    ...options, rankScope: 'rank_only', includeUnclassified: false, lineageIds: false, lineageNames: false,
+    columns: { ncbiId: true, readMeanLength: true, readMeanQ: true, readMeanIdentity: true, readMeanQueryCoverage: true }
+  });
+  const lines = result.text.split('\n').map(line => line.split(','));
+  assert.deepEqual(lines[0].slice(3), ['NCBI ID', 'Mean read length', 'Mean read quality', 'Best-hit identity', 'Best-hit query coverage']);
+  assert.deepEqual(lines.find(row => row[1] === 'run1').slice(3), ['11', '1500.5', '12.5', '95.2', '88.1']);
+  assert.deepEqual(lines.find(row => row[1] === 'run2').slice(3), ['11', '-', '-', '-', '-']);
+});

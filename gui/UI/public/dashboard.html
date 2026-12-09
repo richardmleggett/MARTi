@@ -362,7 +362,16 @@
         <!-- <i class="fa fa-search searchIcon"></i> -->
         </div>
 
+        <div class="d-flex">
+        <div class="dropdown mr-2"><button type="button" class="btn btn-sm btn-outline-primary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Columns</button><div class="dropdown-menu dropdown-menu-right taxaColumnsMenu" id="taxaColumnsMenu">
+          <div class="dropdown-header">Read statistics</div>
+          <label class="dropdown-item mb-0"><input type="checkbox" data-field="meanLength"> Mean read length</label>
+          <label class="dropdown-item mb-0"><input type="checkbox" data-field="meanQ"> Mean read quality</label>
+          <label class="dropdown-item mb-0"><input type="checkbox" data-field="meanIdentity"> Best-hit identity</label>
+          <label class="dropdown-item mb-0"><input type="checkbox" data-field="meanQueryCoverage"> Best-hit query coverage</label>
+        </div></div>
         <div class="dropdown"><button type="button" class="btn btn-sm btn-outline-primary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Export</button><div class="dropdown-menu dropdown-menu-right"><button type="button" class="dropdown-item" id="taxaCsvExport">Export to CSV</button></div></div>
+        </div>
       </div>
       <!-- Card Body -->
       <div class="card-body">

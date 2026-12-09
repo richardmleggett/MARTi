@@ -479,15 +479,91 @@ def _flag_low_spread(rows: list[dict], tree: TaxTree, low: dict) -> None:
             r["low_spread_taxa"] = hits
 
 
+POOR_ALIGNMENT_MIN_READS = 10
+POOR_ALIGNMENT_IDENTITY_GAP = 5.0
+POOR_ALIGNMENT_COVERAGE_GAP = 25.0
+
+
+def poor_alignment(s: Sample, min_reads: int = POOR_ALIGNMENT_MIN_READS,
+                   identity_gap: float = POOR_ALIGNMENT_IDENTITY_GAP,
+                   coverage_gap: float = POOR_ALIGNMENT_COVERAGE_GAP, top_n: int = 15) -> dict:
+    """Taxa whose reads align much worse than the sample's reads overall: mean best-hit identity at least
+    identity_gap points below the sample's, or mean best-hit query coverage at least coverage_gap points
+    below, with at least min_reads reads. Uses only the sample itself and the lowest-threshold tree."""
+    sample_stats = s.info().get("readStats")
+    tree = s.tree(_ms_or_lowest(s, DEFAULT_SCREEN_MS))
+    with_data = [n for n in tree.nodes.values() if n.read_stats and n.taxid > 1]
+    if not with_data or not isinstance(sample_stats, dict):
+        return {"available": False,
+                "reason": "No read statistics for this sample. They need a BLAST classification run with "
+                          "MARTi 1.1.x or later; Kraken2 and Centrifuge runs never have them."}
+    s_id, s_cov = sample_stats.get("meanIdentity"), sample_stats.get("meanQueryCoverage")
+    flagged = {}
+    for n in with_data:
+        rs = n.read_stats
+        if rs.get("reads", 0) < min_reads:
+            continue
+        reasons = []
+        if s_id is not None and rs.get("meanIdentity") is not None and s_id - rs["meanIdentity"] >= identity_gap:
+            reasons.append("low_identity")
+        if s_cov is not None and rs.get("meanQueryCoverage") is not None and \
+                s_cov - rs["meanQueryCoverage"] >= coverage_gap:
+            reasons.append("low_query_coverage")
+        if reasons:
+            flagged[n.taxid] = (n, reasons)
+    # A genus inherits its species' reads; list only the lowest flagged taxon on each lineage
+    deepest = [(n, why) for n, why in flagged.values()
+               if not any(d in flagged for d in tree.descendants(n.taxid, include_self=False))]
+    deepest.sort(key=lambda x: -x[0].read_stats.get("reads", 0))
+
+    def row(n, why):
+        rs = n.read_stats
+        return {"taxon": n.name, "taxid": n.taxid, "rank": n.rank, "reads": rs.get("reads"), "flags": why,
+                "mean_identity": rs.get("meanIdentity"), "mean_query_coverage": rs.get("meanQueryCoverage"),
+                "mean_read_length": rs.get("meanLength"), "mean_read_q": rs.get("meanQ")}
+
+    return {
+        "available": True,
+        "criteria": {"min_reads": min_reads, "identity_gap": identity_gap, "coverage_gap": coverage_gap},
+        "sample": {"mean_identity": s_id, "mean_query_coverage": s_cov,
+                   "mean_read_length": sample_stats.get("meanLength"), "mean_read_q": sample_stats.get("meanQ")},
+        "taxa": [row(n, why) for n, why in deepest[:top_n]],
+        "note": ("Identity and query coverage are for each read's best hit, averaged over the reads at or below "
+                 "the taxon, and compared with the same averages over every read in the sample (read accuracy "
+                 "limits identity, so the gap matters more than the value). Low identity usually means the "
+                 "organism itself isn't in the database and its reads are landing on a relative. Low query "
+                 "coverage means only part of each read matches: chimeric reads, mobile elements, or conserved "
+                 "genes pulling reads onto the wrong taxon. Neither proves misclassification."),
+    }
+
+
+def _flag_poor_alignment(rows: list[dict], tree: TaxTree, poor: dict) -> None:
+    """Mark rows whose taxon, or a taxon below it, is in the poor alignment list."""
+    if not poor.get("available"):
+        return
+    poor_ids = {t["taxid"]: t["taxon"] for t in poor["taxa"]}
+    if not poor_ids:
+        return
+    for r in rows:
+        below = tree.descendants(r["taxid"]) if r["taxid"] in tree.nodes else {r["taxid"]}
+        hits = sorted(poor_ids[t] for t in below if t in poor_ids)
+        if hits:
+            r["poor_alignment"] = True
+            r["poor_alignment_taxa"] = hits
+
+
 def unusual_features(target: Sample, reference: list[Sample], rank: str = "genus",
                      min_support=DEFAULT_TABLE_MS, top_n: int = 15, pseudocount: float = 0.5,
                      spread_min_reads: int = LOW_SPREAD_MIN_READS,
-                     spread_max_ratio: float = LOW_SPREAD_MAX_RATIO) -> dict:
+                     spread_max_ratio: float = LOW_SPREAD_MAX_RATIO,
+                     identity_gap: float = POOR_ALIGNMENT_IDENTITY_GAP,
+                     coverage_gap: float = POOR_ALIGNMENT_COVERAGE_GAP) -> dict:
     """What distinguishes `target` from a reference set (e.g. previous samples from the same site)."""
     low = low_genome_spread(target, spread_min_reads, spread_max_ratio, top_n)
+    poor = poor_alignment(target, POOR_ALIGNMENT_MIN_READS, identity_gap, coverage_gap, top_n)
     reference = [r for r in reference if r.key != target.key]
     if len(reference) < 2:
-        return {"error": "Need at least 2 reference samples.", "low_genome_spread": low}
+        return {"error": "Need at least 2 reference samples.", "low_genome_spread": low, "poor_alignment": poor}
     samples = [target] + reference
     taxa, names, m = abundance_matrix(samples, rank, min_support)
     z = clr(m, pseudocount)
@@ -519,6 +595,10 @@ def unusual_features(target: Sample, reference: list[Sample], rank: str = "genus
         spread_tree = target.tree(_ms_or_lowest(target, DEFAULT_SCREEN_MS))
         _flag_low_spread(elevated, spread_tree, low)
         _flag_low_spread(novel, spread_tree, low)
+    if poor.get("available"):
+        stats_tree = target.tree(_ms_or_lowest(target, DEFAULT_SCREEN_MS))
+        _flag_poor_alignment(elevated, stats_tree, poor)
+        _flag_poor_alignment(novel, stats_tree, poor)
     return {
         "target": target.key, "reference": [r.key for r in reference],
         "rank": RANK_NAME[rank_number(rank)], "min_support": min_support,
@@ -532,9 +612,12 @@ def unusual_features(target: Sample, reference: list[Sample], rank: str = "genus
         "present_only_in_target_ge5_reads": novel,
         "absent_from_target_but_in_all_reference_ge5_reads": missing,
         "low_genome_spread": low,
+        "poor_alignment": poor,
         "note": "z-scores are on CLR-transformed abundances with a floor on reference SD; descriptive only. "
                 "Rows marked low_spread contain a taxon whose reads are bunched in a few regions of its genome: "
-                "treat an elevated or new taxon with low_spread as a likely false positive until checked.",
+                "treat an elevated or new taxon with low_spread as a likely false positive until checked. "
+                "Rows marked poor_alignment contain a taxon whose reads match their best hits much less well "
+                "than the sample's reads overall: the true organism may be a relative missing from the database.",
     }
 
 

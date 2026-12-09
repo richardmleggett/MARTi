@@ -10,16 +10,24 @@ MARTi Engine:
   to help spot misclassifications. Needs a genome reference table for the classifying BLAST database, built with the
   new ``scripts/build_genome_table.py``. New ``GenomeTable`` BLAST process option and ``GenomeSpread...`` settings.
   Results in the tree files and a new ``genome_spread.json``. See :ref:`genomespread`.
+* Read statistics for BLAST classifications: mean read length, mean read quality, and mean identity and query
+  coverage of each read's best hit, for every taxon and for the whole sample, with a histogram of best-hit identities.
+  Results in the tree files and ``sample.json``. See :ref:`readstats`.
 * Corrected the check on the number of fields in BLAST output lines.
+* The ``meanIdentity`` and ``meanMaxIdentity`` values in the tree files were worked out after being written, so they
+  lagged one write behind (0.0 when a taxon first appeared). They are now current.
 
 MARTi GUI:
 
 * Genome spread column in the Dashboard taxa table, and a coverage strip showing where a taxon's reads landed on its
   genome. Genome spread columns in the Samples page export.
+* Read statistics columns in the Dashboard taxa table (chosen from a new *Columns* menu) and the Samples page export,
+  and a *Reads* section in the taxon panel.
 
 marti-llm:
 
-* ``unusual_features`` lists taxa with low genome spread.
+* ``unusual_features`` lists taxa with low genome spread, and taxa whose reads align much worse than the rest of the
+  sample.
 
 Version 1.0.0 (22 Oct 2026)
 ---------------------------

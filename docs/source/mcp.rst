@@ -78,3 +78,8 @@ Things to know
   are clustered in a few regions of their genome (spread ratio below 0.5, with at least 10 reads), and marks elevated
   or newly appearing taxa that contain one as likely false positives to check. Genome spread is a development
   feature, so treat these flags with caution too.
+* For BLAST classifications, ``unusual_features`` also lists taxa (with at least 10 reads) whose reads match their best
+  hits much less well than the sample's reads overall: mean :ref:`best-hit identity <readstats>` 5 or more percentage
+  points below the sample's, or mean query coverage 25 or more points below. Elevated or newly appearing taxa that
+  contain one are marked ``poor_alignment``. The gaps can be changed with the tool's ``identity_gap`` and
+  ``coverage_gap`` settings.

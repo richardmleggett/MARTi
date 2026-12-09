@@ -111,6 +111,9 @@ class TaxNode:
     # MARTi "genomeSpread": how evenly this taxon's reads are spread across its genome (species level
     # and below, BLAST classification with a genome reference table only; None otherwise)
     genome_spread: dict | None = None
+    # MARTi "readStats": mean read length, read quality, and the identity and query coverage of each
+    # read's best hit, over the reads at or below this taxon (BLAST classification only; None otherwise)
+    read_stats: dict | None = None
 
 
 class TaxTree:
@@ -140,6 +143,7 @@ class TaxTree:
                 srank=int(raw["rank"]) if str(raw.get("rank", "")).lstrip("-").isdigit()
                 else SIMPLIFIED_RANK.get((raw.get("ncbiRank") or "").strip().lower(), 0),
                 genome_spread=raw.get("genomeSpread") if isinstance(raw.get("genomeSpread"), dict) else None,
+                read_stats=raw.get("readStats") if isinstance(raw.get("readStats"), dict) else None,
             )
             self.nodes[taxid] = node
             self.by_name.setdefault(node.name.lower(), taxid)

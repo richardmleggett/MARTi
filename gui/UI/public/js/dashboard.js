@@ -25,14 +25,19 @@ socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
             }
             return genomeSpread.spreadCellHtml(data);
           }
-        }
+        },
+        readStatsColumn('meanLength'),
+        readStatsColumn('meanQ'),
+        readStatsColumn('meanIdentity'),
+        readStatsColumn('meanQueryCoverage')
       ],
       "columnDefs": [
         // { "targets": [0,1,2,3,4], "className": "dt-center"},
         { "targets": [2], "className": 'text-nowrap' },
         { "targets": [1,3,4,5], "className": "dt-right"},
         { "targets": [0,2], "className": "dt-left"},
-        { "targets": [6], "className": "dt-center", "type": "num"}
+        { "targets": [6], "className": "dt-center", "type": "num"},
+        { "targets": READ_STATS_COLUMNS, "className": "dt-right", "type": "num", "visible": false}
           // {
           //     "targets": [ 6 ],
           //     "visible": false,
@@ -50,6 +55,7 @@ socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
                                   return dashboardSampleName + '_Taxonomic_Table_' + d + "_" + t;
                               },
                   className: 'd-none',
+                  exportOptions: { columns: ':visible', orthogonal: 'export' },
                   attr:  {
                       id: 'taxaCopyButton'
                       }
@@ -62,6 +68,7 @@ socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
                                   return dashboardSampleName + '_Taxonomic_Table_' + d + "_" + t;
                               },
                   className: 'd-none',
+                  exportOptions: { columns: ':visible', orthogonal: 'export' },
                   attr:  {
                       id: 'taxaCsvButton'
                       }
@@ -85,6 +92,8 @@ socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
     $('#genomeSpreadPanel').on('click', '.genomeSpreadClose', function() {
       hideGenomeSpreadPanel();
     });
+
+    initialiseReadStatsColumns();
 
     $("#dataTableSearchBox").keyup(function() {
     taxonomyDataTable.search(this.value).draw();
@@ -563,6 +572,10 @@ socket.on('dashboard-meta-response', function(data) {
   }
 
   dashboardSampleData = data.sample;
+  if (typeof taxonomyDataTable !== 'undefined' && taxonomyDataTable) {
+    // Read stats cells are judged against the sample's own values
+    taxonomyDataTable.rows().invalidate().draw(false);
+  }
   let martiVersion = data.meta.martiVersion;
 
   $("#dashboardSampleName").text(dashboardSampleData.id);
@@ -906,6 +919,7 @@ donutUpdate(returnTopTaxa(donutNodesWithHigherTaxa));
 
 
   taxonomyDataTable.clear();
+  dashboardReadStatsByTaxid = {};
 
 
   donutNodes.forEach(function(d) {
@@ -923,7 +937,11 @@ donutUpdate(returnTopTaxa(donutNodesWithHigherTaxa));
 
     var rowID = d.name.replace(/ /g, "_").replace(/\./g, "_");
 
-     var rowNode = taxonomyDataTable.row.add([d.name,ncbiUrl,d.ncbiRank,thousandsSeparators(d.value),thousandsSeparators(d.summedValue),d.percOfRootTotal.toFixed(2),d.genomeSpread || null]).node();
+     var rs = d.readStats || null;
+     if (rs && d.ncbiID != null) {
+       dashboardReadStatsByTaxid[d.ncbiID] = rs;
+     }
+     var rowNode = taxonomyDataTable.row.add([d.name,ncbiUrl,d.ncbiRank,thousandsSeparators(d.value),thousandsSeparators(d.summedValue),d.percOfRootTotal.toFixed(2),d.genomeSpread || null,rs,rs,rs,rs]).node();
      rowNode.id = rowID;
      rowNode.setAttribute('data-taxid', d.ncbiID);
      rowNode.setAttribute('data-name', d.name);
@@ -1758,5 +1776,76 @@ socket.on('dashboard-genomeSpread-response', function(data) {
     message = 'No coverage data for this taxon. Only taxa at species level or below with at least ' +
               data.minReads + ' reads placed on a reference genome are shown.';
   }
-  $('#genomeSpreadPanel').html(genomeSpread.panelHtml(genomeSpreadShownTaxon.name, data.entry, message)).show();
+  var nodeReadStats = dashboardReadStatsByTaxid[genomeSpreadShownTaxon.taxid] || null;
+  var readsHtml = readStats.blockHtml(nodeReadStats, dashboardSampleReadStats());
+  $('#genomeSpreadPanel').html(genomeSpread.panelHtml(genomeSpreadShownTaxon.name, data.entry, message, readsHtml)).show();
 });
+
+// ---------------------------------------------------------------- read stats columns
+// Mean read length, read quality, identity and query coverage. Hidden by default; the Columns menu
+// shows them, and the choice is remembered in this browser.
+var READ_STATS_COLUMNS = [7, 8, 9, 10];
+var READ_STATS_STORAGE_KEY = 'martiTaxaTableReadStatsColumns';
+var dashboardReadStatsByTaxid = {};
+
+function dashboardSampleReadStats() {
+  return (typeof dashboardSampleData !== 'undefined' && dashboardSampleData && dashboardSampleData.readStats) || null;
+}
+
+function readStatsColumn(field) {
+  return {
+    "title": readStats.LABELS[field],
+    "render": function(data, type) {
+      if (type === 'sort' || type === 'type') {
+        return readStats.sortValue(data, field);
+      }
+      if (type === 'filter' || type === 'export') {
+        var text = readStats.formatValue(field, data ? data[field] : null);
+        return text === '-' ? '' : text.replace(/,/g, '');
+      }
+      return readStats.cellHtml(data, dashboardSampleReadStats(), field);
+    }
+  };
+}
+
+function loadReadStatsColumnChoice() {
+  try {
+    var saved = JSON.parse(window.localStorage.getItem(READ_STATS_STORAGE_KEY) || '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveReadStatsColumnChoice(fields) {
+  try {
+    window.localStorage.setItem(READ_STATS_STORAGE_KEY, JSON.stringify(fields));
+  } catch (e) {
+    // Storage unavailable: the choice just isn't remembered
+  }
+}
+
+function initialiseReadStatsColumns() {
+  var shown = loadReadStatsColumnChoice();
+  readStats.FIELDS.forEach(function(field, i) {
+    var visible = shown.indexOf(field) >= 0;
+    taxonomyDataTable.column(READ_STATS_COLUMNS[i]).visible(visible, false);
+    $('#taxaColumnsMenu input[data-field="' + field + '"]').prop('checked', visible);
+  });
+  taxonomyDataTable.columns.adjust().draw(false);
+
+  $('#taxaColumnsMenu').on('click', function(e) {
+    e.stopPropagation();
+  });
+  $('#taxaColumnsMenu').on('change', 'input[data-field]', function() {
+    var field = this.getAttribute('data-field');
+    var i = readStats.FIELDS.indexOf(field);
+    if (i < 0) { return; }
+    taxonomyDataTable.column(READ_STATS_COLUMNS[i]).visible(this.checked);
+    var chosen = [];
+    $('#taxaColumnsMenu input[data-field]').each(function() {
+      if (this.checked) { chosen.push(this.getAttribute('data-field')); }
+    });
+    saveReadStatsColumnChoice(chosen);
+  });
+}

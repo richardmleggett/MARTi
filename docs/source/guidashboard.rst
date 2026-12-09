@@ -42,6 +42,12 @@ Taxonomy tab
   spread* column for species and strains: how evenly the taxon's reads are spread across its genome, coloured green,
   amber or red, or the read count when there are too few reads. Click a row to show a coverage strip below the table,
   with where the reads landed on the genome and a summary. At genus level and above the column shows "-".
+
+  For BLAST classifications, the *Columns* menu adds *Mean read length*, *Mean read quality*, *Best-hit identity* and
+  *Best-hit query coverage* columns (see :ref:`readstats`). Identity and coverage well below the sample's own values
+  are tinted amber or red. Clicking a row also opens a *Reads* section in the panel below the table, beside the
+  coverage strip when there's room, with a histogram of the reads' best-hit identities and these values next to the
+  sample's.
 * *Donut* - the composition of classified reads, showing the top *N* taxa, with options to show unclassified reads and
   higher taxa.
 * *Tree* - the taxonomic tree, with node sizes scaled by read count (linear, square root or log scale). Choose curved

@@ -154,7 +154,8 @@ def compare_samples(sample_a: str, sample_b: str, rank: str = "genus", min_suppo
 @safe
 def unusual_features(target: str, reference: list[str] | None = None, reference_project: str | None = None,
                      rank: str = "genus", min_support: float = 0.1, top_n: int = 15,
-                     spread_min_reads: int = 10, spread_max_ratio: float = 0.5) -> dict:
+                     spread_min_reads: int = 10, spread_max_ratio: float = 0.5,
+                     identity_gap: float = 5.0, coverage_gap: float = 25.0) -> dict:
     """What is unusual about a target sample relative to a reference set (e.g. earlier samples from the
     same site): overall outlier score, elevated/depleted taxa, taxa unique to or missing from the target.
 
@@ -164,10 +165,17 @@ def unusual_features(target: str, reference: list[str] | None = None, reference_
     Low spread suggests misclassification (conserved region, mobile element, database contamination) but
     doesn't prove it. Elevated or target-only taxa containing such a species are marked low_spread: treat
     them as likely false positives until checked. "available": false means the run has no genome spread
-    data (Kraken2/Centrifuge, or BLAST without a genome reference table)."""
+    data (Kraken2/Centrifuge, or BLAST without a genome reference table).
+
+    Also returns poor_alignment: taxa (at least 10 reads) whose reads match their best BLAST hits much less
+    well than the sample's reads overall, by mean identity (identity_gap percentage points or more below the
+    sample) or mean query coverage (coverage_gap points or more below). Low identity suggests the organism
+    isn't in the database and reads are landing on a relative; low coverage suggests chimeric reads or
+    partial matches. Elevated or target-only taxa containing such a taxon are marked poor_alignment."""
     ref = store.resolve(reference, reference_project)
     return A.unusual_features(store.get(target), ref, rank, min_support, top_n,
-                              spread_min_reads=spread_min_reads, spread_max_ratio=spread_max_ratio)
+                              spread_min_reads=spread_min_reads, spread_max_ratio=spread_max_ratio,
+                              identity_gap=identity_gap, coverage_gap=coverage_gap)
 
 
 @safe
