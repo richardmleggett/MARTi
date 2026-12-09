@@ -9,7 +9,9 @@ The Compare page
   :align: center
 
 The Compare page enables multiple samples to be explored together, including samples being analysed in real time.
-Select samples on the :ref:`Samples page <guisamples>` and click *Compare samples* to open them here.
+Select samples on the :ref:`Samples page <guisamples>` and click *Compare samples* to open them here. To compare
+across projects, select samples in one project, switch projects and add more samples. **Show selection** lets you
+review the full selection before you open Compare.
 
 As on the Dashboard, the plots follow the LCA minimum abundance cutoff, taxonomic rank and abundance measure chosen in
 the :ref:`options bar <guioptions>` below the page title.
@@ -22,8 +24,9 @@ Samples card and groups
 The *Samples* card at the top of the page lists the samples being compared; click *Show samples* to open its table. It
 sets three things that every plot on the page uses:
 
-* **Order** - sort the samples by ID, run, group, barcode, yield or reads analysed, or choose *Manual* and drag rows
-  into the order you want. Plots show samples in this order.
+* **Order** - click a column header to sort by sample, run, barcode, group or project. The **Order** menu also
+  offers sorting by yield or reads analysed. Drag rows by their handles to set a manual order. This order carries
+  through to plots that use the sample order.
 * **Names** - type a name in the *Sample* column to label a sample on this page with a shorter or clearer name. This
   name is kept only in your browser; the undo button restores the shared name. To rename a sample for everyone, see
   :ref:`renaming`.

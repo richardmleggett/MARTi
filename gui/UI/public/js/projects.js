@@ -747,8 +747,7 @@ function initialiseProjectCreation() {
       }
       martiProjects = response.projects;
       modal.one('hidden.bs.modal', function() {
-        if (event === 'project-create') openMartiSamples(response.project);
-        else refreshAfterProjectChange(response);
+        refreshAfterProjectChange(response);
       }).modal('hide');
     });
   }

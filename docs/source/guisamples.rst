@@ -5,12 +5,13 @@ The Samples page
 
 .. image:: images/GuiSamples.png
   :width: 800
-  :alt: MARTi GUI samples page
+  :alt: MARTi Samples page with the MARC project open and two samples selected for comparison
   :align: center
 
-The Samples page lists every sample in the MARTi output directories the GUI is monitoring (or, when a
-:ref:`project <projects>` is open, the samples in that project). From here you can open a sample's Dashboard, choose
-samples to compare, export results and see where samples were collected.
+The Samples page lists the samples loaded from the output folders MARTi watches. When you open a
+:ref:`project <guiprojects>`, the table shows the loaded samples in that project. Use the **Project** dropdown above
+the table to switch between projects. From here you can open a sample's Dashboard, choose samples to compare,
+export results and see where samples were collected.
 
 Sample selector
 ---------------
@@ -19,12 +20,19 @@ The *Sample selector* table has one row per sample, showing its sample ID, run I
 basecalled and analysed reads, the classification pipeline, analysis status and analysis date. Shift-click on column
 headers to sort by more than one column.
 
-* Click the dashboard icon next to a sample ID to open the sample in the :ref:`Dashboard <guidashboard>`.
+* Click a sample ID to open the sample in the :ref:`Dashboard <guidashboard>`.
 * Tick the checkboxes in the first column to select samples, then click *Compare samples* (or *Compare* in the bar on
   the left) to open them in the :ref:`Compare <guicompare>` page. The checkbox in the header selects every sample shown.
 * Click the *More info* icon at the end of a row for the sample's details: run, sequencing and analysis dates, read
   counts at each stage, the MARTi Engine version, status and pipeline. The *Sample Name* field in this dialog renames
   the sample (see :ref:`renaming`).
+
+Selections stay in place when you switch projects. Click **Show selection** to review the sample, run and project
+for each selected result, remove samples or open Compare with the full selection.
+
+If you open Dashboard or Compare before selecting samples, click **Go to Samples** in the dialog to jump to the
+sample selector. If there are no loaded samples, use **Browse for results** in regular mode to open the
+:ref:`folder picker <guiwatchedfolders>` directly from the table.
 
 Searching and filtering
 ^^^^^^^^^^^^^^^^^^^^^^^

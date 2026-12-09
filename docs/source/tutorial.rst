@@ -35,12 +35,6 @@ the repository with::
 
 and open http://localhost:3000 in a web browser.
 
-.. note::
-
-   Parts of this tutorial need MARTi 1.0.0 or later: the Compare page tabs, the diversity measures and the sample and
-   taxon relationship plots. Until the bioconda package has been updated, install MARTi from GitHub
-   (:ref:`installationbyhand`) to follow all the steps.
-
 1. Find samples
 ---------------
 
@@ -57,7 +51,7 @@ See :ref:`guisamples` for the other search tokens.
 2. Look at one sample
 ---------------------
 
-#. Click the dashboard icon next to ``BAMBI_P8_1D_19092017`` to open it on the :ref:`Dashboard <guidashboard>`.
+#. Click ``BAMBI_P8_1D_19092017`` to open it on the :ref:`Dashboard <guidashboard>`.
 #. The *Reads* card shows how many reads were analysed and classified.
 #. In the options bar below the page title, choose *Genus* from the rank menu. The *Taxa Table* and the plots now
    show genera. The top genera in this sample include *Klebsiella* and *Proteus*.

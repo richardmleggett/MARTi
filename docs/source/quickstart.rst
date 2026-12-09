@@ -7,14 +7,6 @@ This page gets MARTi running on a laptop or desktop (macOS or Linux) in a few st
 analyse a small example dataset, and look at the results in the GUI. Each step links to the pages with the full
 details.
 
-.. note::
-
-   The bioconda package is currently older than the version described in this documentation (bioconda has MARTi
-   0.9.33; this documentation describes 1.0.0). It runs analyses and shows them in the GUI, but it does not yet have
-   the newer GUI features such as the Compare page tabs, diversity measures and the :ref:`AI features <ai>`. An updated
-   package will be released soon. Until then, if you need those features, install MARTi from the GitHub repository
-   instead (see :ref:`installationbyhand`); the rest of this page works the same way.
-
 1. Install mamba
 ----------------
 
@@ -74,8 +66,9 @@ In a second terminal (remember ``mamba activate marti``), start the GUI, giving 
 
     marti_gui --marti /path/to/marti_example/output
 
-Open http://localhost:3000 in a web browser. The ``marti_test`` sample appears on the Samples page. Click the
-dashboard icon next to its name to see its results; they update while the Engine is still running.
+Open http://localhost:3000 in a web browser. The ``marti_test`` sample appears on the Samples page. Click its name
+to see the results, which update while the Engine is running. You can also launch ``marti_gui`` and select the output
+folder from :ref:`Watched folders <guiwatchedfolders>`.
 
 See :ref:`gui` for everything the GUI can do, and :ref:`tutorial` for a guided tour that compares several samples.
 

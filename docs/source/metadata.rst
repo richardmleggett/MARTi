@@ -91,22 +91,33 @@ instead (see :ref:`comparesamplescard`).
 
 .. _projects:
 
-Projects
---------
+Project configuration
+---------------------
 
-Projects in MARTi GUI allow users to group MARTi results for easier management and navigation. Once projects are set up, they can be accessed directly via the GUI using a URL like ``http://localhost:3000/project/airseq``, which shows only that project's samples.
+Use **Create project** or **Manage** on the :ref:`Projects page <guiprojects>` to choose samples in the GUI. For
+automatic membership rules, default groups or heatmap presets, edit ``projects.json``.
 
-To set up projects, create a ``projects.json`` file and place it in one of the MARTi output directories. You can specify entire directories, specific runs, or individual samples within a barcoded run. These directories must also be listed in the ``marti_engine_options.txt`` file as a ``MARTiSampleDirectory`` or specified in the ``marti_gui`` command like so:
+MARTi reads project definitions from output folders supplied at startup through ``--marti`` or
+``MARTiSampleDirectory``. The GUI saves new projects in the first of those folders. In regular mode with no output
+folder supplied at startup, MARTi reads and saves project definitions in ``~/.marti/projects.json``.
 
-``marti_gui --marti "/path/to/marti_output/marc;/path/to/marti_output/airseq"``
+A project can include an optional ``description``, which appears in the Projects table. Use ``directories``, ``runs``
+and ``samples`` to match directories, runs and sample names, or list individual result folders under ``results``
+using paths relative to the project file. The GUI uses ``results`` for projects created through **Create project**.
 
-Here is an example of a ``projects.json`` file:
+Use ``watchDirectories`` to add output folders to monitor. Relative paths start from the folder containing
+``projects.json``. The membership rules still determine which results belong to the project. Several projects can
+share a watched folder. Use the startup options to load definitions from another output folder, and restart the
+GUI after editing ``projects.json`` by hand.
+
+An example ``projects.json`` follows.
 
 ::
 
     {
         "defaultProject": "bambi",
         "bambi": {
+            "description": "Infant gut microbiome samples",
             "directories": [],
             "runs": [
                 "BAMBI_P103M_400ng_RAD4_20122017",
@@ -123,12 +134,17 @@ Here is an example of a ``projects.json`` file:
             "samples": []
         },
         "airseq": {
+            "watchDirectories": ["/path/to/marti_output/airseq"],
             "directories": ["/path/to/marti_output/airseq"],
             "samples": ["NorfolkSeq_test_sample"]
         }
     }
 
-In this example, the ``bambi`` project groups specific MARTi runs, ``marc`` uses a directory path, and ``airseq`` includes both a directory and a specific sample. ``defaultProject`` is the project shown when the GUI is opened without a project in the address.
+The ``bambi`` project groups specific MARTi runs and ``marc`` matches results from a directory. The ``airseq``
+project adds an output folder to watch and matches results by directory or sample name. ``defaultProject`` supplies
+the default project when no project is specified in
+the URL or remembered by the browser. The Projects page can open first, particularly on a first visit with several
+projects. Open a specific project's Samples page by following a link such as ``http://localhost:3000/project/airseq``.
 
 A project can also define two things for the Compare page:
 
