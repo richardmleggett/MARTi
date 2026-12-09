@@ -82,6 +82,8 @@
               <a class="dropdown-item dropdown-nonhref rank">Group desc</a>
               <a class="dropdown-item dropdown-nonhref rank">Barcode asc</a>
               <a class="dropdown-item dropdown-nonhref rank">Barcode desc</a>
+              <a class="dropdown-item dropdown-nonhref rank">Project asc</a>
+              <a class="dropdown-item dropdown-nonhref rank">Project desc</a>
               <a class="dropdown-item dropdown-nonhref rank">Yield asc</a>
               <a class="dropdown-item dropdown-nonhref rank">Yield desc</a>
               <a class="dropdown-item dropdown-nonhref rank">Reads analysed asc</a>
@@ -105,8 +107,15 @@
           <button type="button" id="compareGroupsResetAll" class="btn btn-sm btn-outline-secondary ml-auto" title="Remove this browser's group changes for this project, including unselected samples" hidden disabled>Reset all groups to project defaults</button>
         </div>
         <div class="table-responsive compareSamplesTableWrap">
-          <table class="table table-sm table-hover mb-0 compareSamplesTable" aria-label="Selected comparison samples and groups">
-            <thead><tr><th scope="col" class="compareSampleHandleColumn">Order</th><th scope="col" class="compareSampleNameColumn">Sample</th><th scope="col" class="compareSampleRunColumn">Run</th><th scope="col" class="compareSampleBarcodeColumn">Barcode</th><th scope="col" class="compareSampleGroupColumn">Group</th><th scope="col">Project</th></tr></thead>
+          <table class="table table-sm table-hover marti-data-table mb-0 compareSamplesTable" aria-label="Selected comparison samples and groups">
+            <thead><tr>
+              <th scope="col" class="compareSampleHandleColumn">Order</th>
+              <th scope="col" class="compareSampleNameColumn"><button type="button" class="sampleTableSort" data-compare-sample-sort="ID">Sample</button></th>
+              <th scope="col" class="compareSampleRunColumn"><button type="button" class="sampleTableSort" data-compare-sample-sort="Run">Run</button></th>
+              <th scope="col" class="compareSampleBarcodeColumn"><button type="button" class="sampleTableSort" data-compare-sample-sort="Barcode">Barcode</button></th>
+              <th scope="col" class="compareSampleGroupColumn"><button type="button" class="sampleTableSort" data-compare-sample-sort="Group">Group</button></th>
+              <th scope="col"><button type="button" class="sampleTableSort" data-compare-sample-sort="Project">Project</button></th>
+            </tr></thead>
             <tbody id="compareSampleNameList"></tbody>
           </table>
         </div>
@@ -1018,7 +1027,7 @@
           </div>
         </div>
         <div class="card-body">
-          <div class="table-responsive"><table class="table table-sm table-hover" id="compareDiversityTable" width="100%"></table></div>
+          <div class="table-responsive"><table class="table table-sm table-hover marti-data-table" id="compareDiversityTable" width="100%"></table></div>
           <small class="text-muted" id="compareDiversityNote"></small>
         </div>
       </div>

@@ -499,7 +499,7 @@ d3.select("#compareTreePlot>svg>g").transition().duration(durationCompareTree).a
 
       var ttSpecies = "<h5 class='mb-0'>" + d.name + "</h5><small class='text-gray-800'>" + d.ncbiRank + "</em></small>";
       var ttTable = `
-      <table id="ttTable" class='table small mt-2 mb-1'>
+      <table id="ttTable" class='table marti-data-table small mt-2 mb-1'>
       <thead>
       <tr>
       <th scope='col'></th>

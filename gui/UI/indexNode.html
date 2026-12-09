@@ -23,6 +23,7 @@
 
 
 <link href="/css/jquery.dataTables.min.css" rel="stylesheet">
+<link href="/css/tables.css" rel="stylesheet">
 <link rel="stylesheet" type="text/css" href="/css/buttons.dataTables.min.css"/>
 
 
@@ -379,8 +380,12 @@
         </div>
         <p id="martiWatchedFoldersEmpty" hidden>No folders are being watched.</p>
         <div class="table-responsive" id="martiWatchedFoldersTable" hidden>
-          <table class="table table-sm table-bordered mb-0">
-            <thead><tr><th scope="col">Folder</th><th scope="col">Source</th><th scope="col" style="width: 1%"><span class="sr-only">Actions</span></th></tr></thead>
+          <table class="table table-sm marti-data-table mb-0">
+            <thead><tr>
+              <th scope="col"><button type="button" class="sampleTableSort" data-table-sort>Folder</button></th>
+              <th scope="col"><button type="button" class="sampleTableSort" data-table-sort>Source</button></th>
+              <th scope="col" style="width: 1%"><span class="sr-only">Actions</span></th>
+            </tr></thead>
             <tbody id="martiWatchedFolderRows"></tbody>
           </table>
         </div>
@@ -514,40 +519,42 @@
   </div>
 
   <!-- Dashboard Modal -->
-  <div class="modal" id="dashboardModal" tabindex="-1" role="dialog">
+  <div class="modal" id="dashboardModal" tabindex="-1" role="dialog" aria-labelledby="dashboardModalTitle" aria-describedby="dashboardModalHelp" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered" role="document">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">You need to select a sample!</h5>
+        <h5 class="modal-title" id="dashboardModalTitle">Choose a sample for Dashboard</h5>
         <button type="button" class="close" data-dismiss="modal" aria-label="Close">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>
       <div class="modal-body">
-        <p>In order to access Dashboard mode, you must select a sample from the Sample selector table by clicking on the <i class="fas fa-tachometer-alt"></i> icon next to the sample name.</p>
+        <p class="mb-0" id="dashboardModalHelp">Click a sample name in the Samples table to open its dashboard.</p>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary" data-show-sample-selector>Go to Samples</button>
       </div>
     </div>
   </div>
   </div>
 
   <!-- Compare Modal -->
-  <div class="modal" id="compareModal" tabindex="-1" role="dialog">
+  <div class="modal" id="compareModal" tabindex="-1" role="dialog" aria-labelledby="compareModalTitle" aria-describedby="compareModalHelp" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered" role="document">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">You need to select a sample!</h5>
+        <h5 class="modal-title" id="compareModalTitle">Choose samples to compare</h5>
         <button type="button" class="close" data-dismiss="modal" aria-label="Close">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>
       <div class="modal-body">
-        <p>In order to access Compare mode, you must select at least one sample from the Sample table by checkbox <i class="far fa-check-square"></i></p>
+        <p class="mb-0" id="compareModalHelp">Select at least one sample using the checkboxes in the Samples table, then click <strong>Compare samples</strong>.</p>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary" data-show-sample-selector>Go to Samples</button>
       </div>
     </div>
   </div>
@@ -655,6 +662,16 @@ $(document).ready(function () {
 
     $('#projects-item').on('click', function(event) { event.preventDefault(); openMartiProjects(); });
     $('#samples-item').on('click', function() { openMartiSamples(); });
+    $('[data-show-sample-selector]').on('click', function() {
+      function focusSampleSelector() {
+        document.getElementById('sampleSelectorCard')?.scrollIntoView();
+        document.getElementById('sampleSearchInput')?.focus({ preventScroll: true });
+      }
+      $(this).closest('.modal').one('hidden.bs.modal', function() {
+        if (currentPage === 'Samples') focusSampleSelector();
+        else openMartiSamples(undefined, focusSampleSelector);
+      }).modal('hide');
+    });
     $('#sidebar-brand').on('click', function() {
       if (martiProjects.length > 1) openMartiProjects();
       else openMartiSamples();

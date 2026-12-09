@@ -1,6 +1,10 @@
 
 #samplePageDataTable>tbody>tr[role="row"]>td:nth-child(2) {
   cursor: pointer;
+}
+
+#samplePageDataTable > thead > tr > th,
+#samplePageDataTable > tbody > tr > td:not(.dataTables_empty) {
   white-space: nowrap;
 }
 
@@ -8,11 +12,17 @@
   padding-top: 0.75rem;
 }
 
+#sampleProjectControl {
+  min-width: min(16rem, 100%);
+}
+
 #sampleProjectControl[hidden] {
   display: none !important;
 }
 
 #sampleProjectPicker {
+  flex: 1 1 auto;
+  width: auto;
   min-width: 0;
 }
 
@@ -67,25 +77,6 @@
 #martiComparisonTable tbody th,
 #martiComparisonTable tbody td {
   padding: 0.2rem 0.4rem;
-}
-
-.sampleTableSort {
-  width: 100%;
-  border: 0;
-  padding: 0 20px 0 0;
-  background: transparent url('../images/sort_both.png') no-repeat right center;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  white-space: nowrap;
-}
-
-[aria-sort="ascending"] > .sampleTableSort {
-  background-image: url('../images/sort_asc.png');
-}
-
-[aria-sort="descending"] > .sampleTableSort {
-  background-image: url('../images/sort_desc.png');
 }
 
 .martiComparisonRemove {

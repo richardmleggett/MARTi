@@ -491,6 +491,41 @@ socket.on('current-client-count', function(data){
   renderGuiStatus();
 });
 
+const martiTableCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+function sortMartiTableRows(table) {
+  const header = table.tHead.querySelector('[aria-sort]');
+  const body = table.tBodies[0];
+  if (!header || body.rows.length < 2) return;
+  const direction = header.getAttribute('aria-sort') === 'ascending' ? 1 : -1;
+  const column = header.cellIndex;
+  const rows = Array.from(body.rows);
+  rows.sort(function(a, b) {
+    const first = a.cells[column];
+    const second = b.cells[column];
+    if (first.hasAttribute('data-sort-number') && second.hasAttribute('data-sort-number')) {
+      const x = first.dataset.sortNumber;
+      const y = second.dataset.sortNumber;
+      if (x === '' || y === '') return Number(x === '') - Number(y === '');
+      const primary = Number(x) - Number(y);
+      const secondary = Number(first.dataset.sortSecondary || 0) - Number(second.dataset.sortSecondary || 0);
+      return (primary || secondary) * direction;
+    }
+    return martiTableCollator.compare(first.dataset.sortText ?? first.textContent.trim(),
+      second.dataset.sortText ?? second.textContent.trim()) * direction;
+  });
+  body.append(...rows);
+}
+
+$(document).on('click', 'button[data-table-sort]', function() {
+  const header = this.closest('th');
+  const table = header.closest('table');
+  const descending = header.getAttribute('aria-sort') === 'ascending';
+  table.tHead.querySelector('[aria-sort]')?.removeAttribute('aria-sort');
+  header.setAttribute('aria-sort', descending ? 'descending' : 'ascending');
+  sortMartiTableRows(table);
+});
+
 socket.on('sample-removed', function(data) {
   socket.emit('current-compare-samples-request', { clientId: uuid });
   if (currentPage === 'Projects') refreshMartiProjects();

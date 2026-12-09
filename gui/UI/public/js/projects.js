@@ -135,10 +135,11 @@ function refreshMartiProjects() {
         }
         $('<a>', { href: projectUrl, text: project.id }).on('click', openProject).appendTo($('<td>').appendTo(row));
         $('<td>').text(project.description || '—').appendTo(row);
-        $('<td>').text(project.samples).appendTo(row);
-        $('<td>').text(project.latestAnalysis === null ? '—' : new Date(project.latestAnalysis).toLocaleString()).appendTo(row);
+        $('<td>', { 'data-sort-number': project.samples }).text(project.samples).appendTo(row);
+        $('<td>', { 'data-sort-number': project.latestAnalysis ?? '' })
+          .text(project.latestAnalysis === null ? '—' : new Date(project.latestAnalysis).toLocaleString()).appendTo(row);
         var actions = $('<td>', { class: 'text-right text-nowrap' }).appendTo(row);
-        $('<a>', { href: projectUrl, class: 'btn btn-sm btn-outline-primary', text: 'View samples',
+        $('<a>', { href: projectUrl, class: 'btn btn-sm btn-outline-secondary', text: 'View samples',
           'aria-label': 'View samples for ' + project.id })
           .on('click', openProject)
           .appendTo(actions);
@@ -147,6 +148,7 @@ function refreshMartiProjects() {
             'data-manage-project': project.id, 'aria-label': 'Manage project ' + project.id }).appendTo(actions);
         }
       });
+      sortMartiTableRows(rows.closest('table')[0]);
       $('#martiProjectStatus').text(rows.children().length ? '' : 'No matching projects.');
     }
     $('#martiProjectSearch').off('.martiProjects').on('input.martiProjects', draw);
@@ -231,7 +233,7 @@ function initialiseWatchedFolders() {
     rows.empty();
     folders.forEach(function(folder) {
       var row = $('<tr>').appendTo(rows);
-      var directory = $('<td>', { class: 'text-break', text: folder.directory }).appendTo(row);
+      var directory = $('<td>', { class: 'text-break', text: folder.directory, 'data-sort-text': folder.directory }).appendTo(row);
       if (!folder.available) $('<div>', { class: 'small text-muted', text: 'Folder unavailable' }).appendTo(directory);
       $('<td>', { text: folder.sources.join(', ') }).appendTo(row);
       var actions = $('<td>', { class: 'text-right text-nowrap' }).appendTo(row);
@@ -246,6 +248,7 @@ function initialiseWatchedFolders() {
         $('#martiCancelStopWatching').trigger('focus');
       });
     });
+    sortMartiTableRows(rows.closest('table')[0]);
     updateFolderVisibility();
   }
 
@@ -528,8 +531,8 @@ function initialiseProjectSampleSearch(getSamples, draw, status) {
   }
 
   return { reset: reset, matches: function(sample) {
-    var text = [sample.label, sample.name, sample.run, formatBarcodeLabel(sample.barcode), sample.folder,
-      sample.folderLabel, sample.pipeline, sample.status, formatDateForDisplay(sample.analysisDate)].join(' ').toLowerCase();
+    var text = [sample.label, sample.name, sample.run, formatBarcodeLabel(sample.barcode),
+      sample.pipeline, sample.status, formatDateForDisplay(sample.analysisDate)].join(' ').toLowerCase();
     var query = sampleSearchSuggestionQuery(draft());
     if (query.type === 'all' && !text.includes(query.value.toLowerCase())) return false;
     return tokens.every(function(token) {
@@ -751,7 +754,7 @@ function initialiseProjectCreation() {
   }
 }
 
-function openMartiSamples(project) {
+function openMartiSamples(project, ready) {
   var requestId = ++browsingRequest;
   requestMartiBrowsing('browse-project-request', { clientId: uuid, project: project || clientProject }, function(error, response) {
     if (requestId !== browsingRequest) return;
@@ -768,9 +771,13 @@ function openMartiSamples(project) {
       initialiseSampleProjectPicker();
       samplePageDataTable.clear().draw(false);
       socket.emit('meta-request', { clientId: uuid });
+      if (ready) ready();
       return;
     }
-    loadMartiBrowsingView('Samples', initialiseSamplePage);
+    loadMartiBrowsingView('Samples', function() {
+      initialiseSamplePage();
+      if (ready) ready();
+    });
   }, function() { return requestId === browsingRequest; });
 }
 

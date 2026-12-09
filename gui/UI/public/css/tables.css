@@ -1,0 +1,38 @@
+table.marti-data-table.table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border-top: 1px solid #111;
+  border-bottom: 1px solid #111;
+}
+
+.marti-data-table.table > thead > tr > *,
+.marti-data-table.table > tbody > tr > * {
+  border: 0;
+}
+
+.marti-data-table.table > thead > tr:last-child > * {
+  border-bottom: 1px solid #111;
+}
+
+.marti-data-table.table > tbody > tr + tr > * {
+  border-top: 1px solid #e3e6f0;
+}
+
+.sampleTableSort {
+  width: 100%;
+  border: 0;
+  padding: 0 20px 0 0;
+  background: transparent url('../images/sort_both.png') no-repeat right center;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+
+[aria-sort="ascending"] > .sampleTableSort {
+  background-image: url('../images/sort_asc.png');
+}
+
+[aria-sort="descending"] > .sampleTableSort {
+  background-image: url('../images/sort_desc.png');
+}

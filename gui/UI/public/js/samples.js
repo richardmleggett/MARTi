@@ -740,7 +740,7 @@ function addSampleMarkerToMap(data){
 
       var popupContent = "";
       // popupContent += '<table class="table table-bordered"><thead><tr><th width="50%"><strong>Sample</strong> </th><th width="50%"><strong>Values</strong> </th></tr></thead><thead></thead><tbody>';
-      popupContent += '<table class="table table-bordered" data-path-name="' + data.pathName + '" data-path-run="' + data.pathRun + '"><tbody>';
+      popupContent += '<table class="table marti-data-table" data-path-name="' + data.pathName + '" data-path-run="' + data.pathRun + '"><tbody>';
       popupContent += "<tr><td><strong>Sample Name:</strong></td>";
       popupContent += "<td>" + data.id + "</td></tr>";
       popupContent += "<tr><td><strong>Run Name:</strong></td>";

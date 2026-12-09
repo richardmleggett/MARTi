@@ -159,6 +159,14 @@ function initialiseComparePage() {
               refreshCompareSampleOrder();
           }
   });
+  $('[data-compare-sample-sort]').on('click', function() {
+    var column = this.dataset.compareSampleSort;
+    var order = column + (sampleOrdertype === column + ' asc' ? ' desc' : ' asc');
+    $('#sampleOrderCompareMenu a.rank').filter(function() {
+      return this.textContent === order;
+    }).trigger('click');
+  });
+  updateCompareSampleSummary();
 
   initialiseCompareStackedBar();
   initialiseCompareMultiDonut();
@@ -698,7 +706,190 @@ var taxaTotalCounts = {"donut":[],"stackedBar":[]};
 
 var donutCompareData = [];
 
+function applyCompareSampleOrder() {
+sortCompareNameArray = [];
+
+if (sampleOrdertype == "Manual" && manualSortCompareSamplePaths.length !== 0) {
+  var manuallyOrderedSamples = compareSampleOrderSort(selectedCompareMetaDataArray);
+  selectedCompareMetaDataArray.splice(0, selectedCompareMetaDataArray.length, ...manuallyOrderedSamples);
+  sortCompareNameArray = selectedCompareMetaDataArray.map(function(sample) {
+    return { name: sample.id, runId: sample.runId, pathRun: sample.pathRun, pathName: sample.pathName };
+  });
+} else if (sampleOrdertype == "ID asc"){
+selectedCompareMetaDataArray.sort(function(x, y){
+ return d3.ascending(compareSampleDisplayName(x.pathRun, x.pathName, x.id),
+   compareSampleDisplayName(y.pathRun, y.pathName, y.id));
+})
+  for (const sample of selectedCompareMetaDataArray) {
+    sortCompareNameArray.push({
+      name: sample.id,
+      runId: sample.runId
+    });
+  };
+} else if (sampleOrdertype == "ID desc"){
+
+
+selectedCompareMetaDataArray.sort(function(x, y){
+ return d3.descending(compareSampleDisplayName(x.pathRun, x.pathName, x.id),
+   compareSampleDisplayName(y.pathRun, y.pathName, y.id));
+})
+  for (const sample of selectedCompareMetaDataArray) {
+    sortCompareNameArray.push({
+      name: sample.id,
+      runId: sample.runId
+    });
+  };
+
+} else if (sampleOrdertype == "Run asc"){
+selectedCompareMetaDataArray.sort(function(x, y){
+  var result = d3.ascending(x.displayRunId || x.runId, y.displayRunId || y.runId);
+  if (result === 0) {
+    result = d3.ascending(x.id, y.id);
+  }
+return result;
+ // return d3.ascending(x.runId, y.runId);
+})
+  for (const sample of selectedCompareMetaDataArray) {
+    sortCompareNameArray.push({
+      name: sample.id,
+      runId: sample.runId
+    });
+  };
+} else if (sampleOrdertype == "Run desc"){
+selectedCompareMetaDataArray.sort(function(x, y){
+  var result = d3.descending(x.displayRunId || x.runId, y.displayRunId || y.runId);
+  if (result === 0) {
+    result = d3.descending(x.id, y.id);
+  }
+return result;
+ // return d3.descending(x.runId, y.runId);
+})
+  for (const sample of selectedCompareMetaDataArray) {
+    sortCompareNameArray.push({
+      name: sample.id,
+      runId: sample.runId
+    });
+  };
+
+} else if (sampleOrdertype == "Group asc" || sampleOrdertype == "Group desc") {
+  var groupDescending = sampleOrdertype == "Group desc";
+  selectedCompareMetaDataArray.sort(function(a, b) {
+    return compareSampleGroupCompare(a, b, groupDescending);
+  });
+  sortCompareNameArray = selectedCompareMetaDataArray.map(function(sample) {
+    return { name: sample.id, runId: sample.runId, pathRun: sample.pathRun, pathName: sample.pathName };
+  });
+
+} else if (sampleOrdertype == "Barcode asc" || sampleOrdertype == "Barcode desc") {
+  var barcodeDescending = sampleOrdertype == "Barcode desc";
+  selectedCompareMetaDataArray.sort(function(a, b) {
+    return compareSampleBarcodeCompare(a, b, barcodeDescending);
+  });
+  sortCompareNameArray = selectedCompareMetaDataArray.map(function(sample) {
+    return { name: sample.id, runId: sample.runId, pathRun: sample.pathRun, pathName: sample.pathName };
+  });
+
+} else if (sampleOrdertype === "Project asc" || sampleOrdertype === "Project desc") {
+  var projectDirection = sampleOrdertype === "Project asc" ? 1 : -1;
+  selectedCompareMetaDataArray.sort(function(a, b) {
+    if (!a.project || !b.project) return Number(!a.project) - Number(!b.project);
+    return martiTableCollator.compare(a.project, b.project) * projectDirection;
+  });
+  sortCompareNameArray = selectedCompareMetaDataArray.map(function(sample) {
+    return { name: sample.id, runId: sample.runId, pathRun: sample.pathRun, pathName: sample.pathName };
+  });
+}
+
+// else if (sampleOrdertype == "Sequencing date asc"){
+//   selectedCompareMetaDataArray.sort(function(x, y){
+//    return d3.ascending(x.sequencingDate, y.sequencingDate);
+// })
+//     for (const sample of selectedCompareMetaDataArray) {
+//       sortCompareNameArray.push({
+//         name: sample.id,
+//         runId: sample.runId
+//       });
+//     };
+// } else if (sampleOrdertype == "Sequencing date desc"){
+//   selectedCompareMetaDataArray.sort(function(x, y){
+//    return d3.descending(x.sequencingDate, y.sequencingDate);
+// })
+//     for (const sample of selectedCompareMetaDataArray) {
+//       sortCompareNameArray.push({
+//         name: sample.id,
+//         runId: sample.runId
+//       });
+//     };
+// }
+else if (sampleOrdertype == "Yield asc"){
+  selectedCompareMetaDataArray.sort(function(x, y){
+   return d3.ascending(x.yieldBases, y.yieldBases);
+})
+    for (const sample of selectedCompareMetaDataArray) {
+      sortCompareNameArray.push({
+        name: sample.id,
+        runId: sample.runId
+      });
+    };
+} else if (sampleOrdertype == "Yield desc"){
+  selectedCompareMetaDataArray.sort(function(x, y){
+   return d3.descending(x.yieldBases, y.yieldBases);
+})
+    for (const sample of selectedCompareMetaDataArray) {
+      sortCompareNameArray.push({
+        name: sample.id,
+        runId: sample.runId
+      });
+    };
+} else if (sampleOrdertype == "Reads analysed asc"){
+  selectedCompareMetaDataArray.sort(function(x, y){
+   return d3.ascending(x.readsAnalysed, y.readsAnalysed);
+})
+    for (const sample of selectedCompareMetaDataArray) {
+      sortCompareNameArray.push({
+        name: sample.id,
+        runId: sample.runId
+      });
+    };
+} else if (sampleOrdertype == "Reads analysed desc"){
+  selectedCompareMetaDataArray.sort(function(x, y){
+   return d3.descending(x.readsAnalysed, y.readsAnalysed);
+})
+    for (const sample of selectedCompareMetaDataArray) {
+      sortCompareNameArray.push({
+        name: sample.id,
+        runId: sample.runId
+      });
+    };
+} else {
+  selectedCompareMetaDataArray.sort(function(x, y){
+   return d3.ascending(compareSampleDisplayName(x.pathRun, x.pathName, x.id),
+     compareSampleDisplayName(y.pathRun, y.pathName, y.id));
+  })
+    for (const sample of selectedCompareMetaDataArray) {
+      sortCompareNameArray.push({
+        name: sample.id,
+        runId: sample.runId
+      });
+    };
+}
+
+
+d3.select("#compareSampleNameList").selectAll("tr").sort(function(a, b){
+  function position(sample) {
+    return sortCompareNameArray.findIndex(function(entry) {
+      return entry.pathRun === undefined
+        ? entry.name == sample.id && entry.runId == sample.runId
+        : entry.pathRun == sample.pathRun && entry.pathName == sample.pathName;
+    });
+  }
+  return position(a) - position(b);
+})
+updateCompareSampleSummary();
+}
+
 function updateComparePlots(compareSampleData,treeplot) {
+  applyCompareSampleOrder();
 
 compareTaxaData = {"n/a":{name: "Other", ncbiRank: "n/a"},"-5":{name: "Higher taxa", ncbiRank: "n/a", values: {}}};
 
@@ -818,178 +1009,6 @@ for (var sampleData of selectedCompareMetaDataArray) {
 donutCompareData = [];
 stackedBarCompareData = [];
 hmTaxaData = [];
-
-sortCompareNameArray = [];
-
-if (sampleOrdertype == "Manual" && manualSortCompareSamplePaths.length !== 0) {
-  var manuallyOrderedSamples = compareSampleOrderSort(selectedCompareMetaDataArray);
-  selectedCompareMetaDataArray.splice(0, selectedCompareMetaDataArray.length, ...manuallyOrderedSamples);
-  sortCompareNameArray = selectedCompareMetaDataArray.map(function(sample) {
-    return { name: sample.id, runId: sample.runId, pathRun: sample.pathRun, pathName: sample.pathName };
-  });
-} else if (sampleOrdertype == "ID asc"){
-selectedCompareMetaDataArray.sort(function(x, y){
- return d3.ascending(compareSampleDisplayName(x.pathRun, x.pathName, x.id),
-   compareSampleDisplayName(y.pathRun, y.pathName, y.id));
-})
-  for (const sample of selectedCompareMetaDataArray) {
-    sortCompareNameArray.push({
-      name: sample.id,
-      runId: sample.runId
-    });
-  };
-} else if (sampleOrdertype == "ID desc"){
-
-
-selectedCompareMetaDataArray.sort(function(x, y){
- return d3.descending(compareSampleDisplayName(x.pathRun, x.pathName, x.id),
-   compareSampleDisplayName(y.pathRun, y.pathName, y.id));
-})
-  for (const sample of selectedCompareMetaDataArray) {
-    sortCompareNameArray.push({
-      name: sample.id,
-      runId: sample.runId
-    });
-  };
-
-} else if (sampleOrdertype == "Run asc"){
-selectedCompareMetaDataArray.sort(function(x, y){
-  var result = d3.ascending(x.displayRunId || x.runId, y.displayRunId || y.runId);
-  if (result === 0) {
-    result = d3.ascending(x.id, y.id);
-  }
-return result;
- // return d3.ascending(x.runId, y.runId);
-})
-  for (const sample of selectedCompareMetaDataArray) {
-    sortCompareNameArray.push({
-      name: sample.id,
-      runId: sample.runId
-    });
-  };
-} else if (sampleOrdertype == "Run desc"){
-selectedCompareMetaDataArray.sort(function(x, y){
-  var result = d3.descending(x.displayRunId || x.runId, y.displayRunId || y.runId);
-  if (result === 0) {
-    result = d3.descending(x.id, y.id);
-  }
-return result;
- // return d3.descending(x.runId, y.runId);
-})
-  for (const sample of selectedCompareMetaDataArray) {
-    sortCompareNameArray.push({
-      name: sample.id,
-      runId: sample.runId
-    });
-  };
-
-} else if (sampleOrdertype == "Group asc" || sampleOrdertype == "Group desc") {
-  var groupDescending = sampleOrdertype == "Group desc";
-  selectedCompareMetaDataArray.sort(function(a, b) {
-    return compareSampleGroupCompare(a, b, groupDescending);
-  });
-  sortCompareNameArray = selectedCompareMetaDataArray.map(function(sample) {
-    return { name: sample.id, runId: sample.runId, pathRun: sample.pathRun, pathName: sample.pathName };
-  });
-
-} else if (sampleOrdertype == "Barcode asc" || sampleOrdertype == "Barcode desc") {
-  var barcodeDescending = sampleOrdertype == "Barcode desc";
-  selectedCompareMetaDataArray.sort(function(a, b) {
-    return compareSampleBarcodeCompare(a, b, barcodeDescending);
-  });
-  sortCompareNameArray = selectedCompareMetaDataArray.map(function(sample) {
-    return { name: sample.id, runId: sample.runId, pathRun: sample.pathRun, pathName: sample.pathName };
-  });
-
-}
-
-// else if (sampleOrdertype == "Sequencing date asc"){
-//   selectedCompareMetaDataArray.sort(function(x, y){
-//    return d3.ascending(x.sequencingDate, y.sequencingDate);
-// })
-//     for (const sample of selectedCompareMetaDataArray) {
-//       sortCompareNameArray.push({
-//         name: sample.id,
-//         runId: sample.runId
-//       });
-//     };
-// } else if (sampleOrdertype == "Sequencing date desc"){
-//   selectedCompareMetaDataArray.sort(function(x, y){
-//    return d3.descending(x.sequencingDate, y.sequencingDate);
-// })
-//     for (const sample of selectedCompareMetaDataArray) {
-//       sortCompareNameArray.push({
-//         name: sample.id,
-//         runId: sample.runId
-//       });
-//     };
-// }
-else if (sampleOrdertype == "Yield asc"){
-  selectedCompareMetaDataArray.sort(function(x, y){
-   return d3.ascending(x.yieldBases, y.yieldBases);
-})
-    for (const sample of selectedCompareMetaDataArray) {
-      sortCompareNameArray.push({
-        name: sample.id,
-        runId: sample.runId
-      });
-    };
-} else if (sampleOrdertype == "Yield desc"){
-  selectedCompareMetaDataArray.sort(function(x, y){
-   return d3.descending(x.yieldBases, y.yieldBases);
-})
-    for (const sample of selectedCompareMetaDataArray) {
-      sortCompareNameArray.push({
-        name: sample.id,
-        runId: sample.runId
-      });
-    };
-} else if (sampleOrdertype == "Reads analysed asc"){
-  selectedCompareMetaDataArray.sort(function(x, y){
-   return d3.ascending(x.readsAnalysed, y.readsAnalysed);
-})
-    for (const sample of selectedCompareMetaDataArray) {
-      sortCompareNameArray.push({
-        name: sample.id,
-        runId: sample.runId
-      });
-    };
-} else if (sampleOrdertype == "Reads analysed desc"){
-  selectedCompareMetaDataArray.sort(function(x, y){
-   return d3.descending(x.readsAnalysed, y.readsAnalysed);
-})
-    for (const sample of selectedCompareMetaDataArray) {
-      sortCompareNameArray.push({
-        name: sample.id,
-        runId: sample.runId
-      });
-    };
-} else {
-  selectedCompareMetaDataArray.sort(function(x, y){
-   return d3.ascending(compareSampleDisplayName(x.pathRun, x.pathName, x.id),
-     compareSampleDisplayName(y.pathRun, y.pathName, y.id));
-  })
-    for (const sample of selectedCompareMetaDataArray) {
-      sortCompareNameArray.push({
-        name: sample.id,
-        runId: sample.runId
-      });
-    };
-}
-
-
-d3.select("#compareSampleNameList").selectAll("tr").sort(function(a, b){
-  function position(sample) {
-    return sortCompareNameArray.findIndex(function(entry) {
-      return entry.pathRun === undefined
-        ? entry.name == sample.id && entry.runId == sample.runId
-        : entry.pathRun == sample.pathRun && entry.pathName == sample.pathName;
-    });
-  }
-  return position(a) - position(b);
-})
-updateCompareSampleSummary();
-
 
 for (const sample of sortCompareNameArray){
 

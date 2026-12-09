@@ -193,22 +193,36 @@ function renderCompareTaxonDiscoveryPairs(result, holder) {
     var heading = document.createElement('h6'); heading.className = 'px-3 pt-3 font-weight-bold'; heading.textContent = section[0];
     holder.appendChild(heading);
     var wrap = document.createElement('div'); wrap.className = 'table-responsive px-3';
-    var table = document.createElement('table'); table.className = 'table table-sm table-hover correlationPairTable';
+    var table = document.createElement('table'); table.className = 'table table-sm table-hover marti-data-table correlationPairTable';
     table.setAttribute('aria-label', section[0]);
     var head = table.createTHead().insertRow();
-    ['Taxon A', 'Taxon B', result.method === 'spearman' ? 'Spearman ρ' : 'Pearson r', 'Support A / B', 'Mean A / B (%)', 'Shared support', ''].forEach(function(label) {
-      var th = document.createElement('th'); th.scope = 'col'; th.textContent = label; head.appendChild(th);
+    ['Taxon A', 'Taxon B', result.method === 'spearman' ? 'Spearman ρ' : 'Pearson r', 'Support A / B', 'Mean A / B (%)', 'Shared support'].forEach(function(label) {
+      var th = document.createElement('th');
+      th.scope = 'col';
+      $('<button>', { type: 'button', class: 'sampleTableSort', 'data-table-sort': '', text: label }).appendTo(th);
+      head.appendChild(th);
     });
+    $('<th>', { scope: 'col' }).append($('<span>', { class: 'sr-only', text: 'Actions' })).appendTo(head);
     var body = table.createTBody();
     section[1].forEach(function(pair) {
       var row = body.insertRow();
       [pair.a, pair.b].forEach(function(taxon) {
         var cell = row.insertCell(); cell.textContent = taxon.name; cell.title = 'NCBI taxon ID: ' + taxon.id;
       });
-      row.insertCell().textContent = (pair.correlation > 0 ? '+' : '') + pair.correlation.toFixed(3);
-      row.insertCell().textContent = pair.a.prevalence + ' / ' + pair.b.prevalence;
-      row.insertCell().textContent = (pair.a.mean * 100).toPrecision(3) + ' / ' + (pair.b.mean * 100).toPrecision(3);
-      row.insertCell().textContent = pair.sharedSupport;
+      var coefficient = row.insertCell();
+      coefficient.textContent = (pair.correlation > 0 ? '+' : '') + pair.correlation.toFixed(3);
+      coefficient.dataset.sortNumber = pair.correlation;
+      var support = row.insertCell();
+      support.textContent = pair.a.prevalence + ' / ' + pair.b.prevalence;
+      support.dataset.sortNumber = pair.a.prevalence;
+      support.dataset.sortSecondary = pair.b.prevalence;
+      var mean = row.insertCell();
+      mean.textContent = (pair.a.mean * 100).toPrecision(3) + ' / ' + (pair.b.mean * 100).toPrecision(3);
+      mean.dataset.sortNumber = pair.a.mean;
+      mean.dataset.sortSecondary = pair.b.mean;
+      var sharedSupport = row.insertCell();
+      sharedSupport.textContent = pair.sharedSupport;
+      sharedSupport.dataset.sortNumber = pair.sharedSupport;
       var button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-sm btn-outline-primary';
       button.textContent = 'Inspect'; button.setAttribute('aria-label', 'Inspect ' + pair.a.name + ' and ' + pair.b.name);
       var key = pair.a.id + ':' + pair.b.id;

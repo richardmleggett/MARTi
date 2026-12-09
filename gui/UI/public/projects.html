@@ -38,8 +38,14 @@
       <label for="martiProjectSearch" class="sr-only">Search projects</label>
       <input id="martiProjectSearch" class="form-control form-control-sm mb-3" type="search" placeholder="Search projects…">
       <div class="table-responsive">
-        <table class="table table-sm table-hover table-bordered mb-0">
-          <thead><tr><th scope="col">Project</th><th scope="col">Description</th><th scope="col">Loaded samples</th><th scope="col">Latest analysis</th><th scope="col" style="width: 1%"><span class="sr-only">Actions</span></th></tr></thead>
+        <table class="table table-sm table-hover marti-data-table mb-0">
+          <thead><tr>
+            <th scope="col"><button type="button" class="sampleTableSort" data-table-sort>Project</button></th>
+            <th scope="col"><button type="button" class="sampleTableSort" data-table-sort>Description</button></th>
+            <th scope="col"><button type="button" class="sampleTableSort" data-table-sort>Loaded samples</button></th>
+            <th scope="col"><button type="button" class="sampleTableSort" data-table-sort>Latest analysis</button></th>
+            <th scope="col" style="width: 1%"><span class="sr-only">Actions</span></th>
+          </tr></thead>
           <tbody id="martiProjectRows"></tbody>
         </table>
       </div>
@@ -85,7 +91,7 @@
         </div>
         <p id="martiProjectUnavailableSamples" class="small text-muted mb-2" hidden></p>
         <div class="table-responsive" id="martiNewProjectSampleList">
-          <table class="table table-sm table-bordered mb-0">
+          <table class="table table-sm marti-data-table mb-0">
             <thead><tr>
               <th scope="col"><button type="button" class="sampleTableSort" data-project-sample-sort="label">Sample</button></th>
               <th scope="col"><button type="button" class="sampleTableSort" data-project-sample-sort="run">Run</button></th>

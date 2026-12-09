@@ -366,6 +366,13 @@ function updateCompareSampleSummary() {
     (projects.size ? ' across ' + projects.size + (projects.size === 1 ? ' project' : ' projects') : ''));
   $('#compareSamplesNames').text(names.join(' · '));
   $('#compareSamplesOrder').text('Order: ' + (sampleOrdertype || 'ID asc'));
+  $('[data-compare-sample-sort]').each(function() {
+    var column = this.dataset.compareSampleSort;
+    var header = $(this).parent();
+    if (sampleOrdertype === column + ' asc') header.attr('aria-sort', 'ascending');
+    else if (sampleOrdertype === column + ' desc') header.attr('aria-sort', 'descending');
+    else header.removeAttr('aria-sort');
+  });
 }
 
 function setCompareView(view) {
