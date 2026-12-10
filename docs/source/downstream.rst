@@ -71,7 +71,10 @@ the Engine writes 0, 0.005, 0.05, 0.1, 1 and 2%.
      - Antimicrobial resistance genes found with CARD, with their drug classes, mechanisms and putative host taxa, and
        read counts after each chunk.
    * - ``alerts.json``
-     - Messages about the analysis's progress, shown on the Dashboard.
+     - Messages about the analysis's progress, shown on the Dashboard. Each alert has ``time``, ``type`` (success,
+       warning, error or neutral), ``content`` and ``count``. Repeats of the same alert are merged into one entry:
+       ``count`` says how many times it was raised, ``time`` is the most recent and ``firstTime`` the first. Most
+       alerts also have a fixed ``code`` (for example ``LOW_PASS_RATE`` or ``JOB_OOM_BLAST``).
    * - ``metadata.json``
      - Collection metadata: see :ref:`samplemetadata`.
    * - ``narrative.json``

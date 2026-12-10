@@ -142,7 +142,7 @@ public class CentrifugeClassifier {
                     md.writeSampleJSON(false);                                  
                 } else {
                     options.getLog().printlnLogAndScreen("Centrifuge failed on " + f.getQueryFile());
-                    options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_ERROR, "Centrifuge failed on "+f.getQueryFile()));
+                    options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_CENTRIFUGE_FAILED, "Centrifuge failed (most recent on "+f.getQueryFile()+"). Analysis will stop once current jobs finish.", options.getBarcodeFromPath(f.getQueryFile())));
                     options.getLog().printlnLogAndScreen("Exiting prematurely after Centrifuge failure.");
                     filesProcessed++;
                     pendingFiles.remove(thisId);                    

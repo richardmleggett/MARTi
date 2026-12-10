@@ -1865,34 +1865,56 @@ public class MARTiEngineOptions implements Serializable {
         return alertsList;
     }
 
+    /**
+     * Add an alert unless one with the same key (code + barcode, or message
+     * if no code) already exists. Repeats are ignored entirely - use this
+     * for conditions checked in a loop. Use addAlert to count repeats.
+     */
     public void addAlertOnlyOnce(MARTiAlert a) {
         if (!alertsList.alertExistsAlready(a)) {
             this.addAlert(a);
         }
     }
-    
+
+    /**
+     * Add an alert. If one with the same key exists, its count is incremented.
+     * The file is written straight away if it hasn't been written for 10s;
+     * otherwise flushAlertsIfNeeded (called from the main loop) writes it.
+     */
     public void addAlert(MARTiAlert a) {
         alertsList.addAlert(a);
+        getLog().println("Alert [" + a.getTypeString() + "] " + a.getMessageText());
 
-        // Only write every minute
         long timeSince = System.nanoTime() - lastWriteTime;
         long secsSinceWrite = timeSince / 1000000000;
-        if (secsSinceWrite >= 10) {
+        if ((lastWriteTime == 0L) || (secsSinceWrite >= 10)) {
             this.writeAlertsFile();
-            lastWriteTime = System.nanoTime();
-        }        
+        }
     }
-    
+
+    /**
+     * Write alerts.json files if any alert has been added or updated since the last write.
+     */
+    public void flushAlertsIfNeeded() {
+        if (alertsList.isDirty()) {
+            this.writeAlertsFile();
+        }
+    }
+
     public void writeAlertsFile() {
-        if (isBarcoded()) {
-            Set<Integer> keys = barcodeIDs.keySet();
-            for (Integer bc : keys) {
-                this.getLog().println("Writing alerts.json for bc"+bc);
-                alertsList.writeAlertsFile(getMARTiJSONDirectory(bc) + File.separator + "alerts.json");
+        synchronized (alertsList) {
+            alertsList.clearDirty();
+            if (isBarcoded()) {
+                Set<Integer> keys = barcodeIDs.keySet();
+                for (Integer bc : keys) {
+                    this.getLog().println("Writing alerts.json for bc"+bc);
+                    alertsList.writeAlertsFile(getMARTiJSONDirectory(bc) + File.separator + "alerts.json", bc, keys);
+                }
+            } else {
+                this.getLog().println("Writing alerts.json");
+                alertsList.writeAlertsFile(getMARTiJSONDirectory(0) + File.separator + "alerts.json", 0, null);
             }
-        } else {
-            this.getLog().println("Writing alerts.json");
-            alertsList.writeAlertsFile(getMARTiJSONDirectory(0) + File.separator + "alerts.json");
+            lastWriteTime = System.nanoTime();
         }
     }
     

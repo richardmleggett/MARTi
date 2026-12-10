@@ -4,6 +4,8 @@
  */
 package uk.ac.earlham.marti.schedule;
 
+import uk.ac.earlham.marti.core.MARTiAlert;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
@@ -64,6 +66,7 @@ public class SlurmSchedulerJob {
     private long schedulerFileTimeout = 10 * 60 * 1000; // 10 minutes as ms
     private int resubmissionAttempts = 0;
     private String identifier = "UNKNOWN";
+    private long lastAlertedSubmittedJobId = -1;
     
     public SlurmSchedulerJob(MARTiEngineOptions o, String id, String name, int i, String[] c, String l, boolean d) {
         options = o;
@@ -354,9 +357,13 @@ public class SlurmSchedulerJob {
     }
     
     public String getJobStateString() {
+        return stateToString(jobState);
+    }
+    
+    public static String stateToString(int state) {
         String stateString = "UNKNOWN";
         
-        switch(jobState) {
+        switch(state) {
             case STATE_BOOT_FAIL: stateString = "BOOT FAIL" ; break;
             case STATE_CANCELLED: stateString = "CANCELLED" ; break;
             case STATE_COMPLETED: stateString = "COMPLETED" ; break;
@@ -494,7 +501,10 @@ public class SlurmSchedulerJob {
                     (jobState == STATE_TIMEOUT))
                 {
                     schedulerLog.printlnLogAndScreen("Job "+internalJobId+" ("+submittedJobId+") failed with state "+jobState+" "+getJobStateString());
-                    tryResubmission();
+                    int failedState = jobState;
+                    long failedSubmittedId = submittedJobId;
+                    boolean resubmitted = tryResubmission();
+                    raiseFailureAlert(failedState, failedSubmittedId, resubmitted);
                 }
             } catch (Exception e) {
                 e.printStackTrace();
@@ -537,6 +547,41 @@ public class SlurmSchedulerJob {
     public void setQueue (String s) {
         partition = s;
     }    
+    
+    /**
+     * Raise a GUI alert for a failed SLURM job. Alerts are merged by code, so
+     * repeated failures of the same kind for the same process show as one entry
+     * with a count. Only one alert is raised per SLURM submission.
+     */
+    private void raiseFailureAlert(int failedState, long failedSubmittedId, boolean resubmitted) {
+        if (failedSubmittedId == lastAlertedSubmittedJobId) {
+            return;
+        }
+        lastAlertedSubmittedJobId = failedSubmittedId;
+        
+        String what = (jobName != null && !jobName.isEmpty()) ? jobName : "Analysis";
+        what = what.substring(0, 1).toUpperCase() + what.substring(1);
+        String outcome = resubmitted ? "It has been resubmitted." : "No resubmission attempts remain.";
+        int type = resubmitted ? MARTiAlert.TYPE_WARNING : MARTiAlert.TYPE_ERROR;
+        String code;
+        String message;
+        
+        if (failedState == STATE_OOM) {
+            code = MARTiAlert.CODE_JOB_OOM + "_" + what.toUpperCase();
+            message = what + " SLURM job ran out of memory (" + memory + " requested). " + outcome +
+                      " Consider increasing the memory for this process in the config file.";
+        } else if ((failedState == STATE_TIMEOUT) || (failedState == STATE_DEADLINE)) {
+            code = MARTiAlert.CODE_JOB_TIMEOUT + "_" + what.toUpperCase();
+            message = what + " SLURM job hit its time limit on partition " + partition + ". " + outcome +
+                      " Consider a partition (queue) with a longer time limit.";
+        } else {
+            code = MARTiAlert.CODE_JOB_FAILED + "_" + what.toUpperCase();
+            message = what + " SLURM job failed with state " + stateToString(failedState) +
+                      " (most recent: SLURM job " + failedSubmittedId + "). " + outcome + " See the scheduler log for details.";
+        }
+        
+        options.addAlert(new MARTiAlert(type, code, message));
+    }
     
     public boolean tryResubmission() {
         boolean resubmitted = false;

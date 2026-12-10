@@ -142,7 +142,7 @@ public class SimpleJobSchedulerJob {
             } else {
                 options.getLog().printlnLogAndScreen("ERROR: getExitValue for job "+jobId+" ("+identifier+") is "+getExitValue());
                 options.getLog().printlnLogAndScreen("Results are unpredictable...");
-                options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_ERROR, "ERROR: getExitValue for job "+jobId+" ("+identifier+") is "+getExitValue() + " - results are unpredictable"));
+                options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_JOB_FAILED, "Job failed with exit value "+getExitValue()+" (most recent: job "+jobId+", "+identifier+") - results may be incomplete. See the scheduler log."));
             }
             
             // TODO: What do we do if getExitValue doesn't return 0?
