@@ -190,6 +190,25 @@ function compareSampleGroupValue(runId, sampleName) {
   return String(source[key] || '').trim();
 }
 
+function compareSampleCategoryColours(mode) {
+  // Use the full selection so a plot can omit samples without changing the other categories' colours.
+  var categories = (selectedCompareMetaDataArray || []).map(function(sample) {
+    if (mode === 'group') return compareSampleGroupValue(sample.pathRun, sample.pathName);
+    if (mode === 'location' || mode === 'date') return compareSampleMetadataGroup(sample, mode);
+    if (mode === 'run') return sample.displayRunId || sample.pathRun;
+    return 'All samples';
+  });
+  var palette = colourPalettes[selectedPalette];
+  var colours = Object.create(null);
+  Array.from(new Set(categories.filter(Boolean))).sort().forEach(function(category, index) {
+    colours[category] = palette[index % palette.length];
+  });
+  colours[''] = '#888';
+  if (mode === 'group') colours.Ungrouped ??= colours[''];
+  if (mode === 'location') colours['No site'] ??= colours[''];
+  return colours;
+}
+
 function compareSampleGroupHasOverride(runId, sampleName) {
   return Object.prototype.hasOwnProperty.call(compareSampleGroups, compareSampleGroupKey(runId, sampleName));
 }

@@ -10,9 +10,14 @@ var colourPalettes = {
   "#f7931e", "#fd5925", "#fd1e6e", "#374e07"],
   tolColorBlindLight9: ['#77AADD','#99DDFF','#44BB99','#BBCC33','#AAAA00','#EEDD88','#EE8866','#FFAABB','#DDDDDD'],
   tolRainbow21: ["#771155", "#AA4488", "#CC99BB", "#114477", "#4477AA", "#77AADD", "#117777", "#44AAAA", "#77CCCC", "#117744", "#44AA77", "#88CCAA", "#777711", "#AAAA44", "#DDDD77", "#774411", "#AA7744", "#DDAA77", "#771122", "#AA4455", "#DD7788"],
+  // sRGB values from Polychrome's kelly.colors, in Kelly's published order.
+  kelly22: ['#F2F3F4', '#222222', '#F3C300', '#875692', '#F38400', '#A1CAF1', '#BE0032', '#C2B280',
+    '#848482', '#008856', '#E68FAC', '#0067A5', '#F99379', '#604E97', '#F6A600', '#B3446C',
+    '#DCD300', '#882D17', '#8DB600', '#654522', '#E25822', '#2B3D26'],
   large24: ['#556b2f', '#a0522d', '#483d8b', '#5f9ea0', '#008000', '#9acd32', '#00008b', '#8b008b', '#ff4500', '#ffa500', '#ffff00',
     '#deb887', '#00ff00', '#00fa9a', '#dc143c', '#00ffff', '#00bfff', '#0000ff', '#d8bfd8', '#ff00ff', '#1e90ff', '#db7093','#ff1493', '#ee82ee']
 };
+colourPalettes.kelly20 = colourPalettes.kelly22.slice(2);
 
 var selectedPalette = "default11";
 var comparePlotColorPalette = d3.scale.ordinal()

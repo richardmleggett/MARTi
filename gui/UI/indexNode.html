@@ -426,7 +426,7 @@
               <div class="form-check mb-3">
                 <input class="form-check-input" type="radio" name="globalColourPalette" id="globalColourPalette1" value="tolColorBlindLight9">
                 <label class="form-check-label" for="globalColourPalette1">
-                  Small (colour blind friendly) (9 colours)
+                  Light (9 colours, colour-blind friendly)
                 </label>
               </div>
               <div class="form-check mb-3">
@@ -454,6 +454,14 @@
                 <label class="form-check-label" for="globalColourPalette5">
                   Large (24 colours)
                 </label>
+              </div>
+              <div class="form-check mb-3">
+                <input class="form-check-input" type="radio" name="globalColourPalette" id="globalColourPaletteKelly22" value="kelly22">
+                <label class="form-check-label" for="globalColourPaletteKelly22">Kelly high contrast (22 colours)</label>
+              </div>
+              <div class="form-check mb-3">
+                <input class="form-check-input" type="radio" name="globalColourPalette" id="globalColourPaletteKelly20" value="kelly20">
+                <label class="form-check-label" for="globalColourPaletteKelly20">Kelly high contrast (20 colours, excluding black and white)</label>
               </div>
 
           </div>
@@ -773,7 +781,7 @@ function createPaletteRects(palette) {
 
   paletteOptions.each(function (){
 
-    var paletteName = this.childNodes[1].value;
+    var paletteName = this.querySelector('input[name="globalColourPalette"]').value;
 
     var paletteRects = d3.select(this).select(".paletteLegend").selectAll(".paletteRect").data(colourPalettes[paletteName]);
 
@@ -840,6 +848,9 @@ dashboardColorIndex = colourPalettes[selectedPalette].length;
 
  } else if (currentPage == "Compare") {
    updateComparePlots(compareTreeDataGlobal);
+   renderCompareOrdination();
+   renderCompareDendrogram();
+   refreshCompareTaxonDiscoveryScatter();
    if (typeof plotRarefactionCompare === "function" &&
     typeof rareData !== "undefined" &&
     rareData != null) {

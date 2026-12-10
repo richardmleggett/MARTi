@@ -68,11 +68,10 @@ function initialiseCompareStackedBar() {
     if (stackedBarResizeObserver) stackedBarResizeObserver.disconnect();
     if (typeof ResizeObserver === 'function') {
         stackedBarResizeObserver = new ResizeObserver(function() {
-            var plotWidth = Math.round($('#stackedBarPlot').width() || 0);
-            if (plotWidth <= marginStacked.left + marginStacked.right + 100 ||
-                Math.abs(plotWidth - widthStacked - marginStacked.left - marginStacked.right) < 2 ||
-                currentPage !== 'Compare' || !stackedBarCompareData || !stackedBarCompareData.length ||
-                !taxaTotalCounts || !taxaTotalCounts.stackedBar || !taxaTotalCounts.stackedBar.length) return;
+            var plotWidth = Math.ceil($('#stackedBarPlot').width() || 0);
+            if (!plotWidth || currentPage !== 'Compare' || !stackedBarCompareData || !stackedBarCompareData.length ||
+                !taxaTotalCounts || !taxaTotalCounts.stackedBar || !taxaTotalCounts.stackedBar.length ||
+                Math.abs(getStackedBarWidth(plotWidth, stackedBarCompareData.length) - widthStacked) < 2) return;
             plotStackedBar(stackedBarCompareData, taxaTotalCounts.stackedBar);
         });
         stackedBarResizeObserver.observe(document.getElementById('stackedBarPlot'));
@@ -127,8 +126,14 @@ var marginStacked = {
     heightStacked = 500 - marginStacked.top - marginStacked.bottom;
 
 
+var stackedBarPadding = 0.15;
+var stackedBarMaxWidth = 100;
 var xScale = d3.scale.ordinal()
-    .rangeBands([0, widthStacked], .15, .075);
+    .rangeBands([0, widthStacked], stackedBarPadding, stackedBarPadding / 2);
+
+function getStackedBarWidth(plotWidth, sampleCount) {
+    return Math.max(plotWidth - marginStacked.left - marginStacked.right, sampleCount * 8);
+}
 
 var yScale = d3.scale.linear()
     .rangeRound([heightStacked, 0]);
@@ -196,9 +201,9 @@ function renderStackedLayers(stacked) {
         rectangles.enter().append("rect");
         rectangles.exit().remove();
         rectangles.attr("width", xScale.rangeBand())
+            .attr("x", function(d) { return xScale(d.x); })
             .transition("stackedBarRectTrans")
             .duration(350)
-            .attr("x", function(d) { return xScale(d.x); })
             .attr("y", function(d) { return yScale(d.y0 + d.y); })
             .attr("height", function(d) { return yScale(d.y0) - yScale(d.y0 + d.y); });
     }
@@ -325,20 +330,27 @@ function plotStackedBar(data, taxaTotalCounts) {
         if (stackedBarHighlightLayer) stackedBarHighlightLayer.selectAll("*").remove();
         return;
     }
-    var plotWidth = Math.round($('#stackedBarPlot').width() || 0);
-    if (plotWidth > marginStacked.left + marginStacked.right + 100) {
-        widthStacked = Math.max(plotWidth - marginStacked.left - marginStacked.right, data.length * 8);
-        xScale.rangeBands([0, widthStacked], .15, .075);
-    }
+    var plotWidth = Math.ceil($('#stackedBarPlot').width() || 0);
+    if (plotWidth) widthStacked = getStackedBarWidth(plotWidth, data.length);
+    // Half a gap at each end gives each sample one full slot. Only bars use the width cap.
+    var cappedWidth = data.length * stackedBarMaxWidth / (1 - stackedBarPadding);
+    var xRangeWidth = compareStackedBarStyle === "bar" ? Math.min(widthStacked, cappedWidth) : widthStacked;
+    var spareWidth = widthStacked - xRangeWidth;
+    var xRangeStart = Math.max(0, Math.min(spareWidth, (spareWidth + marginStacked.right - marginStacked.left) / 2));
+    xScale.rangeBands([xRangeStart, xRangeStart + xRangeWidth], stackedBarPadding, stackedBarPadding / 2);
+
     stackedBarHighlightLayer.selectAll("*").remove();
     var streamgraph = compareStackedBarStyle === "area" && compareStackedBarYAxis === "read";
     d3.select("#compareStackedBarTitle").text(compareStackedBarStyle === "area"
         ? (streamgraph ? "Streamgraph (counts)" : "Proportional area")
         : "Stacked bar");
     d3.select("#compareStackedBarYAxisTitle")
+        .attr("transform", "translate(" + (xRangeStart - 50) + "," + (heightStacked / 2) + ")rotate(-90)")
         .style("display", streamgraph ? "none" : null)
         .text("Classified " + plotLevelSelectedCompareTooltipPrefix.toUpperCase().toLowerCase() + "s");
-    stackedSvg.select("g.y.axis").style("display", streamgraph ? "none" : null);
+    stackedSvg.select("g.y.axis")
+        .attr("transform", "translate(" + xRangeStart + ",0)")
+        .style("display", streamgraph ? "none" : null);
 
     stackedBarColor = d3.scale.ordinal()
         .range(colourPalettes[selectedPalette]);

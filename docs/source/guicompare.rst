@@ -56,13 +56,13 @@ Taxonomy tab
   Percentages can be of all reads (taxon 1) or of another taxon such as Bacteria (2) or Fungi (4751), and values below
   a minimum abundance can be shown as zero. Colour schemes include *Traffic lights* with your own thresholds; cells can
   be shown as coloured squares or as bubbles, with or without their values.
+* *Tree* - a combined taxonomic tree of all the samples, in which each node has a small bar chart of the taxon's
+  abundance in each sample. Click a node to expand or collapse it.
+* *Donut* - one donut plot per sample, for comparing the composition of assigned reads.
 * *Taxon trends* - how chosen taxa change across the samples: one panel per taxon, with samples (in Compare order) or
   sampling dates along the x axis. By default it shows broad groups (Bacteria, Archaea, Fungi, plants, animals and
   viruses); choose *Custom taxon IDs* for your own taxa. Lines can be drawn for all samples together, for each group,
   or for each location.
-* *Tree* - a combined taxonomic tree of all the samples, in which each node has a small bar chart of the taxon's
-  abundance in each sample. Click a node to expand or collapse it.
-* *Donut* - one donut plot per sample, for comparing the composition of assigned reads.
 
 Diversity tab
 -------------
@@ -116,7 +116,7 @@ up to 100%, so check interesting pairs in the underlying data.
   minimum number of samples.
 * *Strongest taxon correlations* - the most strongly positively and negatively correlated pairs among all taxa that
   pass the support filters, not just the most abundant. *Inspect* a pair to see a scatter plot of the two taxa in every
-  sample, coloured by sampling date, location or run.
+  sample, coloured by sampling date, location or run using the global colour palette.
 * *Taxon co-occurrence across samples* - a network linking taxa that are present in the same samples, measured by
   Jaccard overlap (the share of samples containing either taxon that contain both). Options set the reads needed for a
   taxon to count as present, how many samples it must be present in, and how many links to show.

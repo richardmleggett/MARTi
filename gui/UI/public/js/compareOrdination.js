@@ -1,4 +1,4 @@
-/* global $, socket, uuid, currentPage, clientProject, lcaAbundanceCompare, taxonomicRankSelectedCompare, taxonomicLevelDictRev, selectedCompareMetaDataArray, compareSampleGroupValue, colourPalettes, saveAs, getDate, getTime, compareTreeDataGlobal, updateComparePlots, toolTipDiv, tooltipPos, tooltipPosY */
+/* global $, socket, uuid, currentPage, clientProject, lcaAbundanceCompare, taxonomicRankSelectedCompare, taxonomicLevelDictRev, selectedCompareMetaDataArray, compareSampleGroupValue, compareSampleCategoryColours, saveAs, getDate, getTime, compareTreeDataGlobal, updateComparePlots, toolTipDiv, tooltipPos, tooltipPosY */
 
 var compareOrdinationResult = null;
 var compareOrdinationRequestSerial = 0;
@@ -404,9 +404,9 @@ function renderCompareOrdination() {
   compareOrdinationHideTooltip();
   holder.textContent = '';
   var groups = [...new Set(result.points.map(compareOrdinationGroup))].sort();
-  var palette = colourPalettes.tolColorBlindLight9;
-  var colours = {};
-  groups.forEach(function (group, i) { colours[group] = palette[i % palette.length]; });
+  var colourBy = $('#compareOrdinationColourBy').val();
+  var categoryMode = { manual: 'group', site: 'location', run: 'run', none: 'all' }[colourBy];
+  var colours = compareSampleCategoryColours(categoryMode);
   var width = Math.max(540, Math.min(900, Math.floor(holder.clientWidth || 700)));
   var hasThirdAxis = Boolean(result.axisPercent[2] > 0);
   $('#compareOrdinationViewMode option[value="3d"]').prop('disabled', !hasThirdAxis);
