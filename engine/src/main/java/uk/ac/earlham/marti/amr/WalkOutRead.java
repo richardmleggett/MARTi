@@ -35,7 +35,8 @@ public class WalkOutRead {
         options = o;
         taxonomy = t;
 
-        bacterialHitSet = new BlastHitSet(queryName, options.getReadClassifier().getLCAParseOptions());
+        // Walk-out applies its own thresholds, so don't apply the LCA alignment filters
+        bacterialHitSet = new BlastHitSet(queryName, options.getReadClassifier().getLCAParseOptions(), false);
     }
 
     public void addCardHit(BlastHit ba) {

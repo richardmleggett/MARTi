@@ -26,22 +26,72 @@ public class BlastHitSet implements LCAHitSet {
     private LCAParseOptions options;
     private long assignedTaxon = -2;
     private boolean keepRejectedAlignments = false;
-    
+    private boolean applyAlignmentFilters = true;
+
     public BlastHitSet(String query, LCAParseOptions o) {
+        this(query, o, true);
+    }
+
+    /**
+     * @param query                 query (read) name
+     * @param o                     LCA options
+     * @param applyFilters          if true, each alignment must pass the LCA
+     *                              identity, length, query coverage and combined
+     *                              score thresholds before it is considered
+     */
+    public BlastHitSet(String query, LCAParseOptions o, boolean applyFilters) {
         queryName = query;
-        options = o;        
+        options = o;
+        applyAlignmentFilters = applyFilters;
+    }
+
+    /**
+     * Check an individual alignment against the LCA identity, length, query
+     * coverage and combined score thresholds.
+     */
+    public boolean passesAlignmentFilters(BlastHit bh) {
+        if (bh.getIdentity() < options.getMinIdentity()) {
+            return false;
+        }
+
+        if (bh.getLength() < options.getMinLength()) {
+            return false;
+        }
+
+        if (bh.getQueryCover() != BlastHit.UNKNOWN) {
+            if (bh.getQueryCover() < options.getMinQueryCoverage()) {
+                return false;
+            }
+
+            if ((bh.getQueryCover() + bh.getIdentity()) < options.getMinCombinedScore()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public void addAlignment(LCAHit hit) {
         BlastHit bh = (BlastHit)hit;
         boolean addAlignment = false;
         boolean updateBest = false;
-        
+
         if (!hit.getQueryName().equals(queryName)) {
             System.out.println("Error in addAlignment: queryName doesn't match");
             System.exit(1);
         }
-                
+
+        // Filter each alignment before it can become the best hit or contribute
+        // to the LCA. Previously the thresholds were only applied to the best
+        // hit, so a failing hit that tied with (or narrowly beat) a passing one
+        // could cause the whole read to be rejected, depending on BLAST row order.
+        if (applyAlignmentFilters && !passesAlignmentFilters(bh)) {
+            if (keepRejectedAlignments) {
+                rejectedAlignments.add(bh);
+            }
+            return;
+        }
+
         if (alignments.size() > 0) {
             // Is this better than our best?
 
@@ -50,7 +100,7 @@ public class BlastHitSet implements LCAHitSet {
             } else if (bh.getAlignmentScore() == bestBitScore) {
                 if (bh.getEValue() < bestEValue) {
                     updateBest = true;
-                } else if (bh.getIdentity() > bestIdentity) {
+                } else if ((bh.getEValue() == bestEValue) && (bh.getIdentity() > bestIdentity)) {
                     updateBest = true;
                 }
             }
@@ -106,7 +156,10 @@ public class BlastHitSet implements LCAHitSet {
         
         if (alignments.size() == 0) {
             goodAlignment = false;
-        } else {      
+        } else {
+            // When applyAlignmentFilters is set, the best hit has already passed
+            // these checks in addAlignment, so they act only as a safeguard here.
+
             // Only accept alignment if read long enough
             //if (bestLength < options.getMinLength()) {
             //    goodAlignment = false;

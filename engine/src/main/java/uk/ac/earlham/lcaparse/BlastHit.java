@@ -55,11 +55,14 @@ public class BlastHit implements LCAHit,Comparable {
             parseBlastTab(fields);
         }
                 
-        if (taxonId == -1) {            
-            taxonomy.warnTaxa(targetName);
-        } else {
-            cacheTaxonIdPath();
-        }        
+        // Taxonomy may be null in unit tests that don't need taxon paths
+        if (taxonomy != null) {
+            if (taxonId == -1) {
+                taxonomy.warnTaxa(targetName);
+            } else {
+                cacheTaxonIdPath();
+            }
+        }
     }
             
     // This method now redundant and merged into next one
