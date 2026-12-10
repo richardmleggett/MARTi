@@ -408,6 +408,9 @@ $('#sampleSearchField').on('click.sampleSearch', function(event) {
 });
 
 $('#sampleSearchInput').on('input.sampleSearch', function() {
+  if (window.martiPoreGame && window.martiPoreGame.checkTrigger(this.value)) {
+    this.value = '';
+  }
   ++sampleTaxonSuggestionRequestSerial;
   clearTimeout(sampleTaxonSuggestionTimer);
   sampleSearchSuggestions = [];
