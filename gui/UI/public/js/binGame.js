@@ -450,7 +450,7 @@
       .map(function(o) { return o.short; });
     return 'I binned ' + readsBinned() + ' reads and closed ' + genomesClosed() + ' of ' + ORGS.length +
       ' genomes' + (closedNames.length ? ' (' + closedNames.join(', ') + ')' : '') +
-      ' for a score of ' + state.score + ' in Metagenome Binner, the hidden game in MARTi. Can you beat it? \u1f9a0 #MARTi #metagenomics';
+      ' for a score of ' + state.score + ' in Metagenome Binner, the hidden game in MARTi. Can you beat it? \ud83e\udda0 #MARTi #metagenomics';
   }
 
   function flash(text, colour) {
