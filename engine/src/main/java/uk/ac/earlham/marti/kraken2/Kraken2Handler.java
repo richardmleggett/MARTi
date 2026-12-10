@@ -32,7 +32,7 @@ public class Kraken2Handler {
        ArrayList<Kraken2Process> kraken2Processes = options.getKraken2Processes();
         for (int i=0; i<kraken2Processes.size(); i++) {
             Kraken2Process k2p = kraken2Processes.get(i);
-            String kraken2File = this.getKraken2FilePathPrefixFromFastqFilePath(inputPathname, k2p) + "_classification.txt";
+            String kraken2File = this.getKraken2AnalysisFilePathPrefixFromFastqFilePath(inputPathname, k2p) + "_classification.txt";
             File f = new File(kraken2File);
             if (!f.exists()) {
                 File fgz = new File(kraken2File + ".gz");
@@ -65,7 +65,7 @@ public class Kraken2Handler {
             String database = k2p.getDatabase();
             String numThreads = Integer.toString(k2p.getNumThreads());
             
-            String classificationFilePath = getKraken2FilePathPrefixFromFastqFilePath(inputPathname, k2p) + "_classification.txt";
+            String classificationFilePath = getKraken2AnalysisFilePathPrefixFromFastqFilePath(inputPathname, k2p) + "_classification.txt";
             String commandFilePath = getKraken2FilePathPrefixFromFastqFilePath(inputPathname, k2p) + ".sh";
             String logFilePath = getKraken2LogFilePathFromFastqFilePath(inputPathname, k2p);
             
@@ -159,6 +159,10 @@ public class Kraken2Handler {
    // TODO: probably this can be generalised into EngineOptions or something to be used
    // by all processes.
    private String getBarcodeSubdirFromPath(String pathname, String parent) {
+        return getBarcodeSubdirFromPath(pathname, parent, true);
+   }
+
+   private String getBarcodeSubdirFromPath(String pathname, String parent, boolean createDir) {
         String subDir="";
         String fullDir="";
 
@@ -169,7 +173,7 @@ public class Kraken2Handler {
         
         fullDir = parent + subDir;
         File fullDirFile = new File(fullDir);
-        if (!fullDirFile.exists()) {
+        if (createDir && !fullDirFile.exists()) {
             options.getLog().println("Creating dir "+fullDir);
             fullDirFile.mkdir();
         }
@@ -183,6 +187,16 @@ public class Kraken2Handler {
         String filePrefix = leafName.substring(0, leafName.lastIndexOf('.'));
         String processDir = k2p.getProcessDir();
         String path = processDir + getBarcodeSubdirFromPath(fastqPath, processDir) + filePrefix;
+        return path;
+    }
+
+    // Kraken2 output files - read from the analysis directory if -analysisdir was given (which we never write to)
+    private String getKraken2AnalysisFilePathPrefixFromFastqFilePath(String fastqPath, Kraken2Process k2p) {
+        File fastqFile = new File(fastqPath);
+        String leafName = fastqFile.getName();
+        String filePrefix = leafName.substring(0, leafName.lastIndexOf('.'));
+        String processDir = k2p.getAnalysisProcessDir();
+        String path = processDir + getBarcodeSubdirFromPath(fastqPath, processDir, !options.usingSeparateAnalysisDirectory()) + filePrefix;
         return path;
     }
 

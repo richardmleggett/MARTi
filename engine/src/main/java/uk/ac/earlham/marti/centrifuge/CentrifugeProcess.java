@@ -139,6 +139,13 @@ public class CentrifugeProcess {
     public String getProcessDir() {
         return options.getSampleDirectory() + File.separator + "centrifuge_" + centrifugeName + File.separator;
     }
+
+    /**
+     * Directory containing Centrifuge output - same as getProcessDir() unless -analysisdir was given.
+     */
+    public String getAnalysisProcessDir() {
+        return options.getAnalysisDirectory() + File.separator + "centrifuge_" + centrifugeName + File.separator;
+    }
     
     public int getMinHitLen() {
         return minHitLen;

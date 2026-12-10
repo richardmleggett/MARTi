@@ -307,7 +307,8 @@ public class BlastHandler {
                 blastJobsPending.add(jobid);
 
                 if (options.isClassifyingReads()) {
-                    options.getReadClassifier().addFile(bp.getBlastName(), jobid, inputPathname, outputBlast, logFile, classifierFile);
+                    // The BLAST log is checked for errors, so look for it next to the BLAST output (in the analysis directory if -analysisdir was given)
+                    options.getReadClassifier().addFile(bp.getBlastName(), jobid, inputPathname, outputBlast, getAnalysisBlastLogFilePathFromFastaFilePath(inputPathname, bp), classifierFile);
                 }
 
                 bp.getMeganFileSet().addBlastResult(inputPathname, outputBlast, jobid);            
@@ -374,6 +375,10 @@ public class BlastHandler {
     }
     
     private String getBarcodeSubdirFromPath(String pathname, String parent) {
+        return getBarcodeSubdirFromPath(pathname, parent, true);
+    }
+
+    private String getBarcodeSubdirFromPath(String pathname, String parent, boolean createDir) {
         String subDir="";
         String fullDir="";
 
@@ -386,7 +391,7 @@ public class BlastHandler {
         
         fullDir = parent + subDir;
         File fullDirFile = new File(fullDir);
-        if (!fullDirFile.exists()) {
+        if (createDir && !fullDirFile.exists()) {
             options.getLog().println("Creating dir "+fullDir);
             fullDirFile.mkdir();
         }
@@ -398,10 +403,11 @@ public class BlastHandler {
         File fastaFile = new File(fastaPath);
         String leafName = fastaFile.getName();
         String filePrefix = leafName.substring(0, leafName.lastIndexOf('.'));
-        String blastDir = options.getSampleDirectory() + File.separator +
+        // BLAST output is read from the analysis directory if -analysisdir was given (which we never write to)
+        String blastDir = options.getAnalysisDirectory() + File.separator +
                           bp.getBlastTask() + "_" + bp.getBlastName() + File.separator;
         String blastPath = blastDir +
-                           getBarcodeSubdirFromPath(fastaPath, blastDir) + 
+                           getBarcodeSubdirFromPath(fastaPath, blastDir, !options.usingSeparateAnalysisDirectory()) + 
                            filePrefix + ".txt";
                 
         return blastPath;
@@ -445,6 +451,24 @@ public class BlastHandler {
                 
         return logPath;
     } 
+    
+    // Log of the BLAST run that made the BLAST output - in the analysis directory if -analysisdir was given (which we never write to)
+    public String getAnalysisBlastLogFilePathFromFastaFilePath(String fastaPath, BlastProcess bp) {
+        if (!options.usingSeparateAnalysisDirectory()) {
+            return getBlastLogFilePathFromFastaFilePath(fastaPath, bp);
+        }
+
+        File fastaFile = new File(fastaPath);
+        String leafName = fastaFile.getName();
+        String filePrefix = leafName.substring(0, leafName.lastIndexOf('.'));
+        String logsDir = options.getAnalysisDirectory() + File.separator + "logs" + File.separator +
+                         bp.getBlastTask() + "_" + bp.getBlastName() + File.separator;
+        String logPath = logsDir + 
+                         getBarcodeSubdirFromPath(fastaPath, logsDir, false) + 
+                         filePrefix + ".log";
+                
+        return logPath;
+    }
     
     public synchronized void updateCompletedBlastJobList() {
         for (int i=blastJobsPending.size()-1; i>=0; i--) {

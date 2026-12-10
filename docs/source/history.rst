@@ -24,6 +24,9 @@ MARTi Engine:
   that were previously unassigned will now be assigned, and a few may be assigned to a more specific taxon. See
   :ref:`lca`.
 * The identity tie-break added in v1.0.0 now only applies when the E-values are also equal.
+* New ``-analysisdir <dir>`` option to re-run the analysis using the existing BLAST, Kraken2 and Centrifuge output in
+  the sample directory while writing the results to ``<dir>``, leaving the original untouched. ``-sampledir`` and ``-runname`` on
+  the command line now override the config file. See :ref:`analysisdir`.
 
 MARTi GUI:
 

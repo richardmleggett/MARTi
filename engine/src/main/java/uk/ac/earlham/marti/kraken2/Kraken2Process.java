@@ -130,6 +130,13 @@ public class Kraken2Process {
     public String getProcessDir() {
         return options.getSampleDirectory() + File.separator + "kraken2_" + kraken2Name + File.separator;
     }
+
+    /**
+     * Directory containing Kraken2 output - same as getProcessDir() unless -analysisdir was given.
+     */
+    public String getAnalysisProcessDir() {
+        return options.getAnalysisDirectory() + File.separator + "kraken2_" + kraken2Name + File.separator;
+    }
     
     public int getMinHitGroups() {
         return minHitGroups;

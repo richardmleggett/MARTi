@@ -32,7 +32,7 @@ public class CentrifugeHandler {
         ArrayList<CentrifugeProcess> centrifugeProcesses = options.getCentrifugeProcesses();
         for (int i=0; i<centrifugeProcesses.size(); i++) {
             CentrifugeProcess cp = centrifugeProcesses.get(i);
-            String centrifugeFile = this.getCentrifugeFilePathPrefixFromFastqFilePath(inputPathname, cp) + "_classification.txt";
+            String centrifugeFile = this.getCentrifugeAnalysisFilePathPrefixFromFastqFilePath(inputPathname, cp) + "_classification.txt";
             File f = new File(centrifugeFile);
             if (!f.exists()) {
                 File fgz = new File(centrifugeFile + ".gz");
@@ -66,8 +66,8 @@ public class CentrifugeHandler {
             String numThreads = Integer.toString(cp.getNumThreads());
             String primaryAssignments = Integer.toString(cp.getNumPrimaryAssignments());
             String taxfilter = cp.getTaxaFilter();            
-            String classificationFilePath = getCentrifugeFilePathPrefixFromFastqFilePath(inputPathname, cp) + "_classification.txt";
-            String reportFilePath = getCentrifugeFilePathPrefixFromFastqFilePath(inputPathname, cp) + "_report.txt";
+            String classificationFilePath = getCentrifugeAnalysisFilePathPrefixFromFastqFilePath(inputPathname, cp) + "_classification.txt";
+            String reportFilePath = getCentrifugeAnalysisFilePathPrefixFromFastqFilePath(inputPathname, cp) + "_report.txt";
             String commandFilePath = getCentrifugeFilePathPrefixFromFastqFilePath(inputPathname, cp) + ".sh";
             String logFilePath = getCentrifugeLogFilePathFromFastqFilePath(inputPathname, cp);
             
@@ -170,6 +170,10 @@ public class CentrifugeHandler {
    // TODO: probably this can be generalised into EngineOptions or something to be used
    // by all processes.
    private String getBarcodeSubdirFromPath(String pathname, String parent) {
+        return getBarcodeSubdirFromPath(pathname, parent, true);
+   }
+
+   private String getBarcodeSubdirFromPath(String pathname, String parent, boolean createDir) {
         String subDir="";
         String fullDir="";
 
@@ -180,7 +184,7 @@ public class CentrifugeHandler {
         
         fullDir = parent + subDir;
         File fullDirFile = new File(fullDir);
-        if (!fullDirFile.exists()) {
+        if (createDir && !fullDirFile.exists()) {
             options.getLog().println("Creating dir "+fullDir);
             fullDirFile.mkdir();
         }
@@ -194,6 +198,16 @@ public class CentrifugeHandler {
         String filePrefix = leafName.substring(0, leafName.lastIndexOf('.'));
         String processDir = cp.getProcessDir();
         String path = processDir + getBarcodeSubdirFromPath(fastqPath, processDir) + filePrefix;
+        return path;
+    }
+
+    // Centrifuge output files - read from the analysis directory if -analysisdir was given (which we never write to)
+    private String getCentrifugeAnalysisFilePathPrefixFromFastqFilePath(String fastqPath, CentrifugeProcess cp) {
+        File fastqFile = new File(fastqPath);
+        String leafName = fastqFile.getName();
+        String filePrefix = leafName.substring(0, leafName.lastIndexOf('.'));
+        String processDir = cp.getAnalysisProcessDir();
+        String path = processDir + getBarcodeSubdirFromPath(fastqPath, processDir, !options.usingSeparateAnalysisDirectory()) + filePrefix;
         return path;
     }
 
