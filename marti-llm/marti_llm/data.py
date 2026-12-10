@@ -277,8 +277,12 @@ class Sample:
         return _load(self.json_dir / "metadata.json")
 
     def alerts(self) -> list[dict]:
+        """Engine alerts, oldest first by the time each was last raised.
+
+        The engine merges repeats of an alert into one entry with a ``count``, so file order is the order each
+        alert was first raised; sorting by ``time`` keeps recently repeated alerts at the end."""
         d = _load(self.json_dir / "alerts.json") or {}
-        return d.get("alerts", [])
+        return sorted(d.get("alerts", []), key=lambda a: a.get("time", ""))
 
     def available_min_support(self) -> list[str]:
         out = []

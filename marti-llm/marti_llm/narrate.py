@@ -177,7 +177,7 @@ def build_facts(s: Sample, profile: str, min_support: float = 0.1) -> dict:
                                                      "new_taxa_in_last_20pct_of_reads", "likely_saturated"))
     alerts = s.alerts()[-5:]
     if alerts:
-        facts["engine_alerts"] = [_pick(a, ("time", "type", "content", "message")) for a in alerts]
+        facts["engine_alerts"] = [_pick(a, ("time", "type", "content", "message", "count")) for a in alerts]
     return facts
 
 

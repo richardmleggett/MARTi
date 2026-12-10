@@ -139,7 +139,7 @@ public class Kraken2Classifier {
                     md.writeSampleJSON(false);                                  
                 } else {
                     options.getLog().printlnLogAndScreen("Kraken2 failed on " + f.getQueryFile());
-                    options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_ERROR, "Kraken2 failed on "+f.getQueryFile()));
+                    options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_KRAKEN2_FAILED, "Kraken2 failed (most recent on "+f.getQueryFile()+"). Analysis will stop once current jobs finish.", options.getBarcodeFromPath(f.getQueryFile())));
                     options.getLog().printlnLogAndScreen("Exiting prematurely after Kraken2 failure.");
                     filesProcessed++;
                     pendingFiles.remove(thisId);                    

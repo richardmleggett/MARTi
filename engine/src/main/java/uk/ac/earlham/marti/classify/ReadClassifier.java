@@ -94,13 +94,13 @@ public class ReadClassifier {
                             options.getLog().printlnLogAndScreen("Warning: Error message found in "+blastLogFilename);
                             options.getLog().printlnLogAndScreen("Message is "+line);
                             options.getLog().printlnLogAndScreen("Please check results carefully.");
-                            options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_ERROR, "Error message found in "+blastLogFilename));                            
+                            options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_BLAST_LOG_ERROR, "Error message found in BLAST log (most recent "+blastLogFilename+"). Please check results carefully.", options.getBarcodeFromPath(blastLogFilename)));                            
                             //completed = false;
                         } else if (line.toLowerCase().contains("failed")) {
                             options.getLog().printlnLogAndScreen("Warning: Error message found in "+blastLogFilename);
                             options.getLog().printlnLogAndScreen("Message is "+line);
                             options.getLog().printlnLogAndScreen("Please check results carefully.");
-                            options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_ERROR, "Error message found in "+blastLogFilename));                            
+                            options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_BLAST_LOG_ERROR, "Error message found in BLAST log (most recent "+blastLogFilename+"). Please check results carefully.", options.getBarcodeFromPath(blastLogFilename)));                            
                         }
                     }
                     br.close();            
@@ -366,9 +366,11 @@ public class ReadClassifier {
                 } else {
                     System.out.println("Error: Failed BLAST "+f.getBlastFile() + " exit value "+ js.getExitValue(thisId));
                     options.getLog().println("Error: Failed BLAST "+f.getBlastFile());
-                    options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_ERROR, "Failed BLAST "+f.getBlastFile() + " exit value "+ js.getExitValue(thisId)));                            
+                    options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_BLAST_FAILED, "BLAST failed on "+f.getBlastFile() + " (exit value "+ js.getExitValue(thisId)+"). Analysis stopped.", options.getBarcodeFromPath(f.getBlastFile())));
                     js.markJobAsFailed(thisId);
                     options.getProgressReport().setAbortWhenCurrentJobsComplete();
+                    options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_ANALYSIS_ABORTED, "Analysis stopped early after a BLAST failure - results are incomplete."));
+                    options.writeAlertsFile();
                     //Not going to try to resubmit. Will exit.
                     //js.resubmitJobIfPossible(thisId);
                     System.exit(137);
@@ -378,13 +380,15 @@ public class ReadClassifier {
                 if (js.checkJobFailed(thisId)) {
                     options.getLog().println("ERROR: Job "+thisId+" terminally failed. Attempting to continue without these BLAST results.");
                     options.getLog().println("Error: Failed BLAST "+f.getBlastFile());
-                    options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_ERROR, "Failed BLAST "+f.getBlastFile()));
+                    options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_BLAST_FAILED, "BLAST job failed on "+f.getBlastFile()+" after all resubmission attempts. Analysis stopped.", options.getBarcodeFromPath(f.getBlastFile())));
                     
                     // Remove from list of files to process
                     filesProcessed++;
                     files.remove(thisId);
                     options.getProgressReport().incrementChunksParsedCount();                    
                     options.getProgressReport().setAbortWhenCurrentJobsComplete();
+                    options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_ANALYSIS_ABORTED, "Analysis stopped early after a BLAST failure - results are incomplete."));
+                    options.writeAlertsFile();
                     System.exit(138);
                 }
             }

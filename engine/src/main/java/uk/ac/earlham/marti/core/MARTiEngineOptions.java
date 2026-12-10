@@ -57,7 +57,12 @@ public class MARTiEngineOptions implements Serializable {
     public final static int PROGRESS_WIDTH = 50;
     private MARTiProgress progressReport = new MARTiProgress(this);
     private String sampleDirectory = null;
+    private String analysisDirectory = null;     // where existing BLAST/Kraken2/Centrifuge output is read from, if not sampleDirectory
+    private String newSampleDirectory = null;    // from -analysisdir
+    private boolean sampleDirectoryFromCommandLine = false;
+    private boolean sampleDirectoryCreated = false;
     private String sampleName = null;
+    private boolean sampleNameFromCommandLine = false;
     private String schedulerName="local";
     private String configFile = null;
     private String optionsFile = null;
@@ -247,6 +252,11 @@ public class MARTiEngineOptions implements Serializable {
             System.out.println("-loglevel <int> to set the level of logging to logs/engine.txt from 0 (none) to " + MARTiLog.LOGLEVEL_MAX +" (maximum) (default "+MARTiLog.LOGLEVEL_DEFAULT+")");           
             //System.out.println("-timeout to set the number of seconds before giving up waiting for new reads (default 2)");
             System.out.println("-fixrandom <long> to fix the random number seed used for debugging");
+            System.out.println("-dontrunblast to re-run the analysis using existing BLAST, Kraken2 and Centrifuge output in the sample directory");
+            System.out.println("-analysisdir <dir> to re-run the analysis using existing BLAST, Kraken2 and Centrifuge output in the sample directory,");
+            System.out.println("    writing results to <dir> instead (implies -dontrunblast; the sample directory is not changed)");
+            System.out.println("-sampledir <dir> to set the sample directory (overrides SampleDir in the config file)");
+            System.out.println("-runname <name> to set the sample name (overrides SampleName in the config file)");
             System.out.println("-queue <name> to set default SLURM partition");            
             System.out.println("");
             System.out.println("To generate a new config file");
@@ -330,9 +340,14 @@ public class MARTiEngineOptions implements Serializable {
                 i+=2;                
             } else if (args[i].equalsIgnoreCase("-sampledir")) {
                 sampleDirectory = args[i+1];
+                sampleDirectoryFromCommandLine = true;
                 i+=2;                
+            } else if (args[i].equalsIgnoreCase("-analysisdir")) {
+                newSampleDirectory = args[i+1];
+                i+=2;
             } else if (args[i].equalsIgnoreCase("-runname")) {
                 sampleName = args[i+1];
+                sampleNameFromCommandLine = true;
                 i+=2;                
             } else if (args[i].equalsIgnoreCase("-barcodes")) {
                 if (args[i+1].length() > 0) {
@@ -395,6 +410,13 @@ public class MARTiEngineOptions implements Serializable {
                 System.out.println("Error: you must specify a config file");
                 System.exit(1);
             }
+
+            // -sampledir given but no SampleDir line in the config file
+            if ((sampleDirectory != null) && (!sampleDirectoryCreated)) {
+                setUpSampleDirectory();
+            }
+
+            checkAnalysisDirectory();
 
             readClassifier = new ReadClassifier(this);
             
@@ -488,9 +510,77 @@ public class MARTiEngineOptions implements Serializable {
         }
 
         sampleDirectory = s.getAbsolutePath();
+        sampleDirectoryCreated = true;
             
         checkAndMakeDirectory(this.getLogsDir());
         logFile.open(this.getLogsDir() + "/engine.txt");        
+    }
+
+    /**
+     * Called once the sample directory from the config file (or -sampledir) is known. If -analysisdir was
+     * given, that sample directory becomes the analysis directory, which existing BLAST, Kraken2 and Centrifuge
+     * output is read from, and results are written to the -analysisdir directory instead.
+     */
+    private void setUpSampleDirectory() {
+        if (newSampleDirectory != null) {
+            File a = new File(sampleDirectory);
+            if (!a.isDirectory()) {
+                System.out.println("Error: sample directory "+sampleDirectory+" (to read existing analysis files from) doesn't exist or isn't a directory");
+                System.exit(1);
+            }
+
+            try {
+                String existing = a.getCanonicalPath();
+                String n = new File(newSampleDirectory).getCanonicalPath();
+                if (existing.equals(n)) {
+                    System.out.println("Warning: -analysisdir is the same as the sample directory, so treating it as -dontrunblast");
+                    runBlastCommand = false;
+                } else {
+                    analysisDirectory = existing;
+                    sampleDirectory = newSampleDirectory;
+                }
+            } catch (IOException e) {
+                System.out.println("Error: couldn't resolve directory "+sampleDirectory+" or "+newSampleDirectory);
+                System.exit(1);
+            }
+        }
+
+        createSampleDirectory();
+    }
+
+    /**
+     * If -analysisdir was given, nothing is written to the directory with the existing analysis files,
+     * so BLAST is not run and BLAST files are not compressed.
+     */
+    private void checkAnalysisDirectory() {
+        if (analysisDirectory == null) {
+            return;
+        }
+
+        runBlastCommand = false;
+        compressBlastFiles = false;
+
+        System.out.println("Reading BLAST, Kraken2 and Centrifuge output from "+analysisDirectory);
+        System.out.println("Writing results to "+sampleDirectory);
+        System.out.println("(-analysisdir implies -dontrunblast; BLAST files won't be compressed)");
+        logFile.println("Analysis directory: "+analysisDirectory);
+        logFile.println("Sample directory: "+sampleDirectory);
+    }
+
+    /**
+     * Directory containing BLAST, Kraken2 and Centrifuge output. This is the sample directory unless
+     * -analysisdir was given.
+     * @return directory name as String
+     */
+    public String getAnalysisDirectory() {
+        if (analysisDirectory != null) {
+            return analysisDirectory;
+        }
+        return sampleDirectory;
+    }
+
+    public boolean usingSeparateAnalysisDirectory() {
+        return analysisDirectory != null;
     }
             
     public void setReadFormat(int f) {
@@ -919,7 +1009,11 @@ public class MARTiEngineOptions implements Serializable {
                                 System.out.println("  Fast5Dir "+tokens[1]);
                             } else if (((tokens[0].compareToIgnoreCase("SampleName") == 0) ||
                                         (tokens[0].compareToIgnoreCase("RunName")) == 0)) { 
-                                sampleName = tokens[1];
+                                if (sampleNameFromCommandLine) {
+                                    System.out.println("  Ignoring SampleName "+tokens[1]+" in config file - using "+sampleName+" from command line");
+                                } else {
+                                    sampleName = tokens[1];
+                                }
                             } else if (tokens[0].compareToIgnoreCase("ConvertFastQ") == 0) {
                                 if (tokens.length > 1) {
                                     int value = Integer.parseInt(tokens[1]);
@@ -955,8 +1049,12 @@ public class MARTiEngineOptions implements Serializable {
                                        (tokens[0].compareToIgnoreCase("MaxJobs") == 0)) {
                                 maxJobs = Integer.parseInt(tokens[1]);
                             } else if (tokens[0].compareToIgnoreCase("SampleDir") == 0) {
-                                sampleDirectory = tokens[1];
-                                createSampleDirectory();
+                                if (sampleDirectoryFromCommandLine) {
+                                    System.out.println("  Ignoring SampleDir "+tokens[1]+" in config file - using "+sampleDirectory+" from command line");
+                                } else {
+                                    sampleDirectory = tokens[1];
+                                }
+                                setUpSampleDirectory();
                             } else if (tokens[0].compareToIgnoreCase("Analysis") == 0) {
                                 parsingReads = true;
                                 System.out.println("  Analysis "+tokens[1]);
@@ -1713,6 +1811,7 @@ public class MARTiEngineOptions implements Serializable {
             pw.println("timeLimit=" + timeLimit);
             pw.println("stopFlag=" + stopFlag);
             pw.println("runBlastCommand=" + runBlastCommand);
+            pw.println("analysisDirectory=" + getAnalysisDirectory());
             pw.println("dontRunNt=" + dontRunNt);
             pw.println("taxonomyDir=" + taxonomyDir);
             pw.println("accessionMapFile=" + accessionMapFile);
@@ -1766,34 +1865,56 @@ public class MARTiEngineOptions implements Serializable {
         return alertsList;
     }
 
+    /**
+     * Add an alert unless one with the same key (code + barcode, or message
+     * if no code) already exists. Repeats are ignored entirely - use this
+     * for conditions checked in a loop. Use addAlert to count repeats.
+     */
     public void addAlertOnlyOnce(MARTiAlert a) {
         if (!alertsList.alertExistsAlready(a)) {
             this.addAlert(a);
         }
     }
-    
+
+    /**
+     * Add an alert. If one with the same key exists, its count is incremented.
+     * The file is written straight away if it hasn't been written for 10s;
+     * otherwise flushAlertsIfNeeded (called from the main loop) writes it.
+     */
     public void addAlert(MARTiAlert a) {
         alertsList.addAlert(a);
+        getLog().println("Alert [" + a.getTypeString() + "] " + a.getMessageText());
 
-        // Only write every minute
         long timeSince = System.nanoTime() - lastWriteTime;
         long secsSinceWrite = timeSince / 1000000000;
-        if (secsSinceWrite >= 10) {
+        if ((lastWriteTime == 0L) || (secsSinceWrite >= 10)) {
             this.writeAlertsFile();
-            lastWriteTime = System.nanoTime();
-        }        
+        }
     }
-    
+
+    /**
+     * Write alerts.json files if any alert has been added or updated since the last write.
+     */
+    public void flushAlertsIfNeeded() {
+        if (alertsList.isDirty()) {
+            this.writeAlertsFile();
+        }
+    }
+
     public void writeAlertsFile() {
-        if (isBarcoded()) {
-            Set<Integer> keys = barcodeIDs.keySet();
-            for (Integer bc : keys) {
-                this.getLog().println("Writing alerts.json for bc"+bc);
-                alertsList.writeAlertsFile(getMARTiJSONDirectory(bc) + File.separator + "alerts.json");
+        synchronized (alertsList) {
+            alertsList.clearDirty();
+            if (isBarcoded()) {
+                Set<Integer> keys = barcodeIDs.keySet();
+                for (Integer bc : keys) {
+                    this.getLog().println("Writing alerts.json for bc"+bc);
+                    alertsList.writeAlertsFile(getMARTiJSONDirectory(bc) + File.separator + "alerts.json", bc, keys);
+                }
+            } else {
+                this.getLog().println("Writing alerts.json");
+                alertsList.writeAlertsFile(getMARTiJSONDirectory(0) + File.separator + "alerts.json", 0, null);
             }
-        } else {
-            this.getLog().println("Writing alerts.json");
-            alertsList.writeAlertsFile(getMARTiJSONDirectory(0) + File.separator + "alerts.json");
+            lastWriteTime = System.nanoTime();
         }
     }
     

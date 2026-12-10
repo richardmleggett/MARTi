@@ -692,6 +692,18 @@ function redrawDashboardTaxonomy() {
 }
 
 
+// Signature of the alerts last shown, so the bell is only highlighted when something changes
+var lastAlertsSignature = null;
+
+function escapeAlertHtml(value) {
+  return String(value === undefined || value === null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 socket.on('dashboard-alerts-response', function(data) {
 
   var alertsDropdown = $(".dropdown-list"); // The dropdown container
@@ -705,8 +717,13 @@ socket.on('dashboard-alerts-response', function(data) {
       alertsDropdown.append(`
           <a class="dropdown-item text-center small text-gray-500" href="#">No alerts</a>
       `);
+      lastAlertsSignature = '';
       return;
   }
+
+  var alertsSignature = data.alerts.map(a => [a.code || '', a.content, a.count || 1, a.time].join('|')).join('\n');
+  var alertsChanged = (alertsSignature !== lastAlertsSignature);
+  lastAlertsSignature = alertsSignature;
 
       // Sort alerts by date in descending order (most recent first)
       data.alerts.sort((a, b) => new Date(b.time) - new Date(a.time));
@@ -738,6 +755,13 @@ socket.on('dashboard-alerts-response', function(data) {
             break;
     }
 
+      // Repeated alerts are merged by the engine and carry a count
+      let countText = '';
+      if (alert.count && alert.count > 1) {
+          let firstSeen = alert.firstTime ? ` (first ${new Date(alert.firstTime).toLocaleString()})` : '';
+          countText = ` &middot; <span class="badge badge-pill badge-light">&times;${escapeAlertHtml(alert.count)}</span>${escapeAlertHtml(firstSeen)}`;
+      }
+
       let alertItem = `
           <a class="dropdown-item d-flex align-items-center" href="#">
               <div class="mr-3">
@@ -746,8 +770,8 @@ socket.on('dashboard-alerts-response', function(data) {
                   </div>
               </div>
               <div>
-                  <div class="small text-gray-500">${new Date(alert.time).toLocaleString()}</div>
-                  <span class="font-weight-bold">${alert.content}</span>
+                  <div class="small text-gray-500">${new Date(alert.time).toLocaleString()}${countText}</div>
+                  <span class="font-weight-bold">${escapeAlertHtml(alert.content)}</span>
               </div>
           </a>
       `;
@@ -755,8 +779,10 @@ socket.on('dashboard-alerts-response', function(data) {
       alertsDropdown.append(alertItem);
   });
 
-  // Highlight the alerts icon to indicate new alerts
-  $("#alertBellCounter").show(); 
+  // Highlight the alerts icon only if the alerts have changed since last shown
+  if (alertsChanged) {
+      $("#alertBellCounter").show();
+  }
 });
 
 

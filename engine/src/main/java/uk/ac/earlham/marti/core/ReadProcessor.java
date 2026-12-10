@@ -196,7 +196,7 @@ public class ReadProcessor {
         if (options.getJobScheduler().getFailedJobCount() > 0) {
             //options.getLog().printlnLogAndScreen("ERROR: failed jobs, so exiting early.");
             options.getLog().println("ERROR: failed jobs, but trying to continue.");
-            options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_ERROR, "ERROR: failed jobs, but trying to continue."));
+            options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_FAILED_JOBS, "Some analysis jobs have failed, but MARTi is trying to continue. Results may be incomplete - see the scheduler log for details."));
             //return true;
         }
         
@@ -207,14 +207,16 @@ public class ReadProcessor {
             fEnd = false;
             options.getLog().println(MARTiLog.LOGLEVEL_CHECKFORENDTIMEOUT, "Not timed out");
             
-            // Check for read limit reached     
+            // Check for read limit reached
             if (options.reachedReadOrTimeLimit() == true) {
                 options.getLog().println("But read limit reached");
                 fEnd = true;
             }
-            
+
             if (options.getStopFlag() == true) {
                 options.getLog().println("But stop flag set");
+                options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_NEUTRAL, MARTiAlert.CODE_STOP_REQUESTED,
+                        "Stop requested - MARTi will finish analysing the reads already chunked and then stop."));
                 fEnd = true;
             }
         }
@@ -264,9 +266,7 @@ public class ReadProcessor {
         CentrifugeProcessRunnable centrifugeProcess = null;
         Kraken2ProcessRunnable kraken2Process = null;
         
-        options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_NEUTRAL, "Analysis started"));
-        options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_NEUTRAL, "Analysis started"));
-        options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_NEUTRAL, "Analysis started"));
+        options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_NEUTRAL, MARTiAlert.CODE_ANALYSIS_STARTED, "Analysis started"));
         
         // Execute thread which checks for new reads to filter
         executor.execute(readFilter);
@@ -326,6 +326,9 @@ public class ReadProcessor {
                 fileWatcherTimedOut = fw.timedOut();
                 if (fw.timedOut()) {
                     System.out.println("Not found new files for "+options.getFileWatcherTimeout() + " seconds, so stopping...");
+                    options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_NEUTRAL, MARTiAlert.CODE_WATCHER_TIMEOUT,
+                            "No new read files for " + formatDuration(options.getFileWatcherTimeout()) +
+                            " - no longer watching for reads. Analysis will finish once current jobs complete."));
                 }
 
                 fw.writeProgress();
@@ -340,8 +343,11 @@ public class ReadProcessor {
                 kraken2Classifier.checkForFilesToClassify();
             }
 
-            Thread.sleep(1000);            
-        }           
+            // Write any alerts raised since the last write
+            options.flushAlertsIfNeeded();
+
+            Thread.sleep(1000);
+        }
         
         System.out.println("Stopping read filter thread...");
         readFilter.exitThread();
@@ -394,8 +400,32 @@ public class ReadProcessor {
         System.out.println("");
         System.out.println("");
         System.out.println("DONE");
-        options.addAlert(new MARTiAlert(MARTiAlert.TYPE_SUCCESS, "Analysis completed")); 
+        if (options.getProgressReport().checkIfAbortWhenCurrentJobsComplete()) {
+            options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_ANALYSIS_ABORTED,
+                    "Analysis stopped early after a job failure - results are incomplete. See the other alerts and the MARTi log for details."));
+        } else if (options.getJobScheduler() != null && options.getJobScheduler().getFailedJobCount() > 0) {
+            int nFailed = options.getJobScheduler().getFailedJobCount();
+            options.addAlert(new MARTiAlert(MARTiAlert.TYPE_WARNING, MARTiAlert.CODE_ANALYSIS_COMPLETED,
+                    "Analysis completed, but " + nFailed + " job" + (nFailed == 1 ? "" : "s") + " failed - results may be incomplete."));
+        } else {
+            options.addAlert(new MARTiAlert(MARTiAlert.TYPE_SUCCESS, MARTiAlert.CODE_ANALYSIS_COMPLETED, "Analysis completed"));
+        }
         options.writeAlertsFile();
+    }
+
+    /**
+     * Format a number of seconds for alert messages, e.g. "90 seconds", "10 minutes", "2 hours".
+     */
+    public static String formatDuration(long secs) {
+        if (secs < 120) {
+            return secs + " seconds";
+        } else if (secs < 7200) {
+            return (secs / 60) + " minutes";
+        } else if ((secs % 3600) == 0) {
+            return (secs / 3600) + " hours";
+        } else {
+            return String.format("%.1f hours", secs / 3600.0);
+        }
     }
     
 //    public void oldProcess() throws InterruptedException {      

@@ -43,7 +43,10 @@ public class ReadFilterSample {
     private int barcode = 0;
     private SampleMetaData metaData = null;
     private ReadStatistics readStatistics = null;
-    
+    private boolean passRateChecked = false;
+    private final static int PASS_RATE_CHECK_READS = 2000;
+    private final static double PASS_RATE_WARNING_THRESHOLD = 0.5;
+
     public ReadFilterSample(MARTiEngineOptions o, FileWatcher f, FASTAQPairPendingList pfl, int bc) {
         options = o;
         fileWatcher = f;
@@ -220,14 +223,19 @@ public class ReadFilterSample {
 
                     stopProcessingChunks = true;
                     options.setHasReachedReadOrTimeLimit();
+                    options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_NEUTRAL, MARTiAlert.CODE_READ_LIMIT,
+                            String.format("Read limit reached (%,d reads) for sample %s - no more reads will be analysed and the analysis will stop once current jobs finish.",
+                                          options.getStopProcessingAfter(), options.getSampleIdByBarcode(barcode))));
                 }
             }
-            
+
             if (stopProcessingChunks == false) {
-                if (options.timeUp()) {           
+                if (options.timeUp()) {
                     options.getLog().println("Time up, so stopping ");
                     stopProcessingChunks = true;
                     options.setHasReachedReadOrTimeLimit();
+                    options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_NEUTRAL, MARTiAlert.CODE_TIME_LIMIT,
+                            "Time limit reached - no more reads will be analysed and the analysis will stop once current jobs finish."));
                 }
             }
         } catch (Exception e) {
@@ -236,6 +244,25 @@ public class ReadFilterSample {
         }
     }
     
+    /**
+     * Once enough reads have been seen, raise a warning if only a small
+     * proportion of them have passed the quality/length filter. Checked once per sample.
+     */
+    private void checkPassRate() {
+        if ((!passRateChecked) && (numberOfReadsProcessed >= PASS_RATE_CHECK_READS)) {
+            passRateChecked = true;
+            int passed = numberOfReadsProcessed - readsFilteredTotal;
+            double passRate = (double)passed / (double)numberOfReadsProcessed;
+            options.getLog().println(String.format("Barcode %d filter pass rate after %d reads = %.3f", barcode, numberOfReadsProcessed, passRate));
+            if (passRate < PASS_RATE_WARNING_THRESHOLD) {
+                options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_WARNING, MARTiAlert.CODE_LOW_PASS_RATE,
+                        String.format("Only %.0f%% of the first %,d reads passed the read filter (min Q %d, min length %,d bp). Check read quality, or the ReadFilterMinQ and ReadFilterMinLength settings.",
+                                      passRate * 100.0, numberOfReadsProcessed, options.getReadFilterMinQ(), options.getReadFilterMinLength()),
+                        barcode));
+            }
+        }
+    }
+
     private double calculateMeanQuality(String qual) {
         long totalQ = 0;
         double totalProb = 0;              
@@ -333,7 +360,7 @@ public class ReadFilterSample {
                         options.getLog().printlnLogAndScreen("ERROR: Badly formatted FASTQ file (didn't find header when expected) in "+fastqPathname);
                         options.getLog().printlnLogAndScreen("H: "+header);
                         options.getLog().printlnLogAndScreen("Attempting to continue, but recommend checking file");
-                        options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_ERROR, "Error: Badly formatted FASTQ entry in "+fastqPathname));
+                        options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_BAD_FASTQ, "Badly formatted FASTQ entry skipped (most recent in "+fastqPathname+"). Recommend checking the file.", barcode));
                     } else {
                         String seq = br.readLine();
                         br.mark(bufferSize);
@@ -345,7 +372,7 @@ public class ReadFilterSample {
                             options.getLog().printlnLogAndScreen("S: "+seq);
                             options.getLog().printlnLogAndScreen("P: "+plus);
                             options.getLog().printlnLogAndScreen("Attempting to continue without this read, but recommend checking file");
-                            options.addAlertOnlyOnce(new MARTiAlert(MARTiAlert.TYPE_ERROR, "Error: Badly formatted FASTQ entry in "+fastqPathname));
+                            options.addAlert(new MARTiAlert(MARTiAlert.TYPE_ERROR, MARTiAlert.CODE_BAD_FASTQ, "Badly formatted FASTQ entry skipped (most recent in "+fastqPathname+"). Recommend checking the file.", barcode));
                             br.reset(); 
                         } else {                        
                             String qual = br.readLine();
@@ -393,7 +420,8 @@ public class ReadFilterSample {
 
                             metaData.registerNewInputRead(seq.length(), meanQ, readPassedFilter);
 
-                            numberOfReadsProcessed++;                                                    
+                            numberOfReadsProcessed++;
+                            checkPassRate();
                         }
                     }
                 }
