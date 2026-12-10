@@ -327,7 +327,7 @@ function renderCompareTaxonTrends(data) {
   }
   var xSample = d3.scale.ordinal().domain(order.map(function(_, index) { return index; }))
     .rangePoints([0, innerWidth], 0.35);
-  var colours = d3.scale.category10().domain(seriesNames);
+  var colours = compareSampleCategoryColours(mode);
   var legendElements = [];
   function highlightSeries(series) {
     var selected = Array.isArray(series) ? series : series ? [series] : [];
@@ -400,7 +400,7 @@ function renderCompareTaxonTrends(data) {
       compareTaxonTrendsLineTracks(members, dateAxis).forEach(function(track, trackIndex) {
         if (track.rows.length > 1) panel.append('path').datum(track.rows)
           .attr('class', 'compareTaxonTrendsSeriesLine').attr('data-series', series)
-          .attr('fill', 'none').attr('stroke', colours(series)).attr('stroke-width', 2)
+          .attr('fill', 'none').attr('stroke', colours[series]).attr('stroke-width', 2)
           .attr('stroke-dasharray', trackIndex % 2 ? '6 4' : null)
           .attr('d', d3.svg.line().interpolate(lineStyle).x(pointX).y(yValue))
           .on('mouseenter', function() { highlightSeries(series); })
@@ -409,7 +409,7 @@ function renderCompareTaxonTrends(data) {
     });
     panel.selectAll('.compareTaxonTrendsPoint').data(panelRows).enter().append('circle')
       .attr('class', 'compareTaxonTrendsPoint').attr('cx', pointX).attr('cy', yValue)
-      .attr('r', 4.5).attr('fill', function(row) { return row.series ? colours(row.series) : '#888'; })
+      .attr('r', 4.5).attr('fill', function(row) { return colours[row.series]; })
       .attr('stroke', '#fff').attr('stroke-width', 1.5).attr('tabindex', 0)
       .attr('aria-label', function(row) { return row.label + ', ' + title + ', ' + row.percent.toFixed(3) + '%'; })
       .on('mouseenter', function(row) { showNearby(row, d3.event, true); })
@@ -430,7 +430,7 @@ function renderCompareTaxonTrends(data) {
         .attr('fill', 'transparent');
       item.append('rect').attr('x', entry.x - 6).attr('y', entry.y - 10)
         .attr('width', 12).attr('height', 12)
-        .attr('fill', colours(entry.group)).attr('stroke', '#333').attr('stroke-width', 0.8);
+        .attr('fill', colours[entry.group]).attr('stroke', '#333').attr('stroke-width', 0.8);
       var label = item.append('text').attr('x', entry.x + 16).attr('y', entry.y)
         .attr('font-size', 12).attr('fill', '#444');
       entry.lines.forEach(function(line, index) {

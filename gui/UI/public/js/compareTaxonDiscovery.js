@@ -36,7 +36,7 @@ function initialiseCompareTaxonDiscovery() {
       stopCompareTaxonDiscoverySearch(); clearTimeout(compareTaxonDiscoveryTimer);
       compareTaxonDiscoveryTimer = setTimeout(renderCompareTaxonDiscovery, 250);
     });
-  $('#compareTaxonDiscoveryScatterColour').off('.taxonDiscovery').on('change.taxonDiscovery', drawCompareTaxonDiscoveryResult);
+  $('#compareTaxonDiscoveryScatterColour').off('.taxonDiscovery').on('change.taxonDiscovery', refreshCompareTaxonDiscoveryScatter);
   $('#exportCompareTaxonDiscoverySVG').off('.taxonDiscovery').on('click.taxonDiscovery', function(event) { event.preventDefault(); compareTaxonDiscoveryExportSvg(); });
   $('#exportCompareTaxonDiscoveryPNG').off('.taxonDiscovery').on('click.taxonDiscovery', function(event) { event.preventDefault(); compareTaxonDiscoveryExportPng(); });
   $('#exportCompareTaxonDiscoveryCSV').off('.taxonDiscovery').on('click.taxonDiscovery', function(event) { event.preventDefault(); compareTaxonDiscoveryExportCsv(); });
@@ -241,6 +241,17 @@ function renderCompareTaxonDiscoveryPairs(result, holder) {
   renderCompareTaxonDiscoveryScatter(result, selected, scatter);
 }
 
+function refreshCompareTaxonDiscoveryScatter() {
+  var holder = document.getElementById('compareTaxonDiscoveryScatter');
+  if (!holder || !compareTaxonDiscoveryResult || !compareTaxonCorrelationActive()) return;
+  var pair = compareTaxonDiscoveryResult.pairs.find(function(item) {
+    return item.a.id + ':' + item.b.id === compareTaxonDiscoveryPairKey;
+  });
+  if (!pair) return;
+  compareTaxonDiscoveryHideTooltip();
+  renderCompareTaxonDiscoveryScatter(compareTaxonDiscoveryResult, pair, holder);
+}
+
 function renderCompareTaxonDiscoveryScatter(result, pair, holder) {
   holder.textContent = '';
   var mode = $('#compareTaxonDiscoveryScatterColour').val() || 'date';
@@ -253,8 +264,7 @@ function renderCompareTaxonDiscoveryScatter(result, pair, holder) {
       ? compareOrdinationDisplayName(sample) : sample.name };
   });
   var groups = Array.from(new Set(points.map(function(point) { return point.group; }))).sort();
-  var palette = ['#4477aa', '#ee6677', '#228833', '#ccbb44', '#66ccee', '#aa3377', '#bbbbbb', '#332288', '#44aa99', '#999933'];
-  var colours = new Map(groups.map(function(group, index) { return [group, palette[index % palette.length]]; }));
+  var colours = compareSampleCategoryColours(mode);
   var width = Math.max(500, Math.min(1000, holder.clientWidth || 720));
   var left = 85, top = 65, plotWidth = width - left - 35, plotHeight = 300;
   var legendX = left, legendY = top + plotHeight + 90;
@@ -311,7 +321,7 @@ function renderCompareTaxonDiscoveryScatter(result, pair, holder) {
       pair.a.name + ': ' + (pair.a.values[i] * 100).toPrecision(4) + '% (' + pair.a.counts[i] + ' reads)\n' +
       pair.b.name + ': ' + (pair.b.values[i] * 100).toPrecision(4) + '% (' + pair.b.counts[i] + ' reads)';
     var circle = compareOrdinationSvgElement('circle', { cx: x(pair.a.values[i] * 100), cy: y(pair.b.values[i] * 100),
-      r: 5, fill: colours.get(point.group), 'fill-opacity': 0.75, stroke: '#333', 'stroke-width': 0.6,
+      r: 5, fill: colours[point.group] ?? colours[''], 'fill-opacity': 0.75, stroke: '#333', 'stroke-width': 0.6,
       class: 'correlationScatterPoint', tabindex: 0, role: 'img', 'aria-label': text }, svg);
     var nearby = [point].concat(points.filter(function(other) {
       return other !== point && Math.hypot(x(pair.a.values[other.index] * 100) - x(pair.a.values[i] * 100),
@@ -334,7 +344,7 @@ function renderCompareTaxonDiscoveryScatter(result, pair, holder) {
       role: 'img', 'aria-label': item.name + ': highlight matching samples' }, svg);
     compareOrdinationSvgElement('rect', { x: item.x - 6, y: item.y - 15,
       width: Math.min(width - item.x - 14, item.name.length * 7 + 28), height: 20, fill: 'transparent' }, element);
-    compareOrdinationSvgElement('circle', { cx: item.x, cy: item.y - 4, r: 4, fill: colours.get(item.name) }, element);
+    compareOrdinationSvgElement('circle', { cx: item.x, cy: item.y - 4, r: 4, fill: colours[item.name] ?? colours[''] }, element);
     var label = compareOrdinationSvgElement('text', { x: item.x + 10, y: item.y, 'font-size': 11 }, element, item.name);
     legendElements.push({ group: item.name, element: element, label: label });
     element.addEventListener('mouseenter', function() { compareTaxonDiscoveryHideTooltip(); highlightGroup(item.name); });

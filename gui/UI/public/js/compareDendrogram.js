@@ -1,4 +1,4 @@
-/* global $, socket, uuid, currentPage, lcaAbundanceCompare, taxonomicRankSelectedCompare, taxonomicLevelDictRev, selectedCompareMetaDataArray, compareSampleGroupValue, compareOrdinationHasAssignedGroups, compareOrdinationDisplayName, compareOrdinationLegendLayout, compareOrdinationSvgElement, compareSampleGroupRenderLegend, colourPalettes, toolTipDiv, tooltipPos, tooltipPosY, saveAs, getDate, getTime */
+/* global $, socket, uuid, currentPage, lcaAbundanceCompare, taxonomicRankSelectedCompare, taxonomicLevelDictRev, selectedCompareMetaDataArray, compareSampleGroupValue, compareOrdinationHasAssignedGroups, compareOrdinationDisplayName, compareOrdinationLegendLayout, compareOrdinationSvgElement, compareSampleGroupRenderLegend, compareSampleCategoryColours, toolTipDiv, tooltipPos, tooltipPosY, saveAs, getDate, getTime */
 
 var compareDendrogramResult = null;
 var compareDendrogramRequestSerial = 0;
@@ -126,9 +126,7 @@ function renderCompareDendrogram() {
     return showGroups ? compareSampleGroupValue(sample.runId, sample.name) || 'Ungrouped' : 'All samples';
   };
   var groups = Array.from(new Set(leaves.map(groupName))).sort();
-  var palette = colourPalettes.tolColorBlindLight9;
-  var colours = {};
-  groups.forEach(function (group, index) { colours[group] = palette[index % palette.length]; });
+  var colours = compareSampleCategoryColours(showGroups ? 'group' : 'all');
   var axisY = top + leaves.length * rowHeight + 6;
   var legendTop = axisY + 55;
   var maximum = result.tree.distance;

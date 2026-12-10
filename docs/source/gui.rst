@@ -138,7 +138,10 @@ Options
 
 The *Options* dialog is opened with the cog icon in the top right-hand corner of every page. It contains:
 
-* *Colour palette* - the colours used for taxa in the plots, including a colour-blind-friendly palette.
+* *Colour palette* - choose colours for categories such as taxa or sample groups. PCoA, UPGMA and Taxon trends use
+  the same colours for assigned groups. Options include *Light* and two versions of
+  `Kelly's high-contrast palette <https://www.govinfo.gov/content/pkg/GOVPUB-C13-6e0204fd0a37593d7eff5c7a1b5db09b/pdf/GOVPUB-C13-6e0204fd0a37593d7eff5c7a1b5db09b.pdf#page=169>`__.
+  The 20-colour version omits the black and white entries.
 * *AI model* - the model used by the :ref:`AI features <aisetup>`. This section is hidden in
   restricted mode.
 
