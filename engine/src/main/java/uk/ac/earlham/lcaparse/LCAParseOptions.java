@@ -336,7 +336,13 @@ public class LCAParseOptions {
         return withWarnings;
     }
 
-    
+
+    // NOTE: sortHitsByBitScore can't currently be switched on. There is no
+    // command line or config file option for it and the setter below is
+    // commented out, so it is always false. Don't enable it without fixing
+    // BlastHit.compareTo first: it sorts hits by ascending bit score, so
+    // LCAFileParser would put the lowest-scoring hits first and LCAMaxHits
+    // would keep the worst hits rather than the best.
     //private void setSortHitsByBitscore() {
     //    sortHitsByBitScore = true;
     //}

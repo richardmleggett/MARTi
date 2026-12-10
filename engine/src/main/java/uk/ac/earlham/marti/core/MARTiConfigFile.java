@@ -213,7 +213,7 @@ public class MARTiConfigFile {
             pw.println("# A Lowest Common Ancestor algorithm is used to assign BLAST hits to taxa. Default parameters are:");
             pw.println("# LCAMaxHits specifies the maximum number of BLAST hits to inspect in (100).");
             pw.println("# LCAScorePercent specifies the percentage of maximum bit score that a hit must achieve to be considered (90).");
-            pw.println("# LCAMinIdentity specifies the minimum % identity of a hit to be considered for LCA (60)");
+            pw.println("# LCAMinIdentity specifies the minimum % identity of a hit to be considered for LCA (70)");
             pw.println("# LCAMinQueryCoverage specifies the minium % query coverage for a hit to be considered (0)");
             pw.println("# LCAMinCombinedScore specifies the minimum combined identity + query coverage for a hit to be considered (0)");
             pw.println("# LCAMinLength specifies the minimum length of hit to consider");

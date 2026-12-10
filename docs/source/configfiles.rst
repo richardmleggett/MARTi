@@ -28,7 +28,8 @@ Pre-filtering settings
 LCA classification settings
 ---------------------------
 
-These Lowest Common Ancestor settings apply to BLAST results (see below).
+These Lowest Common Ancestor settings apply to BLAST results (see below). For how they are used to assign reads to
+taxa, see :ref:`lca`.
 
 .. csv-table::
    :header-rows: 1
