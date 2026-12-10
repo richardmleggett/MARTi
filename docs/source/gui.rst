@@ -148,14 +148,18 @@ The *Options* dialog is opened with the cog icon in the top right-hand corner of
 Page options bar
 ----------------
 
-The Dashboard and Compare pages have an options bar fixed below the page title. Its settings apply to every plot on the
-page:
+The Dashboard and Compare pages have an options bar fixed below the page title. On narrower screens, click
+**Taxonomy options** to open the controls. The summary beside the button shows the current settings, and plots
+update as you change them.
 
 * *LCA minimum abundance cutoff* - show the results at one of the minimum abundance (min support) thresholds the Engine
   writes: 0%, 0.005%, 0.05%, 0.1% (the default), 1% or 2%. Taxa below the threshold have their reads moved up to a
   higher taxon (see :ref:`faqs`). Low thresholds show rare taxa; higher thresholds give simpler plots. Output from
   older versions of the Engine may not have every threshold.
 * *Taxonomic rank* - show the plots at one :ref:`rank <taxonomicranks>` (domain to species), or at all levels.
+* *Taxonomic group* - show only the descendants of a chosen group, such as Bacteria, Fungi or Viruses, at the current
+  LCA cutoff. The selection carries between Dashboard and Compare and applies to their Taxonomy views and the UpSet plot.
+  **All taxa** restores the full view.
 * *Abundance* - measure abundance as a *Read count* or as *bp yield* (bases of classified sequence).
 
 Plot settings and export

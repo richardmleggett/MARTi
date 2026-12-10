@@ -861,10 +861,10 @@ linkSel.transition().duration(animate ? 700 : 0)
 
 
 
-// Deep-clone the active treemap hierarchy (from treeMapDataRaw[treeName])
-function getSankeySourceData(treeName) {
+// Deep-clone the active taxonomy hierarchy.
+function getSankeySourceData() {
   // This ensures D3 mutations in the Sankey do NOT affect the treemap
-  return JSON.parse(JSON.stringify(treeMapDataRaw[treeName]));
+  return JSON.parse(JSON.stringify(treeMapData));
   
 }
 
@@ -1525,6 +1525,7 @@ function computeAutoInnerHeight(nodes, opts) {
 
 // A small orchestrator you’ll call from dashboard.js
 function updateSankeyFromActiveTree() {
+  if (dashboardTaxonomyScopeEmpty) return;
   var treeName = (typeof plotLevelSelectedDashboardTreeName !== "undefined")
     ? plotLevelSelectedDashboardTreeName : "tree"; // "tree"=reads, "treeYield"=bp
 
@@ -1534,7 +1535,7 @@ function updateSankeyFromActiveTree() {
       sankeyResetTopNOnNextBuild = true;  // snap slider to default if needed
     }
 
-  var sankeyHierarchy = getSankeySourceData(treeName);
+  var sankeyHierarchy = getSankeySourceData();
 
   // Rank cap from the main dropdown
   var maxRankNo = (typeof taxonomicRankSelected === "number" &&

@@ -43,6 +43,10 @@ The plots are arranged in five tabs.
 Taxonomy tab
 ------------
 
+Use **Taxonomic group** in the options bar to limit these plots to one group. The stacked bar and top-taxa
+heatmap calculate percentages from the counts plotted within the selected group. Custom heatmap rows and Taxon
+trends use the percentage denominator set in their own settings.
+
 * *Stacked bar* - the taxonomic composition of each sample side by side. Options set the number of top taxa per sample,
   and whether to show unclassified reads, higher taxa and percentages or counts.
 * *Taxa heatmap* - abundance of taxa (rows) across samples (columns). Choose which taxa to show:
@@ -122,7 +126,8 @@ up to 100%, so check interesting pairs in the underlying data.
   taxon to count as present, how many samples it must be present in, and how many links to show.
 * *Shared taxa (UpSet)* - which taxa are found in which combinations of samples, or of groups. Each bar counts the
   taxa present in exactly that combination; bars can be split into broad taxonomic groups. Presence thresholds can be
-  set as reads or as a percentage of the sample.
+  set as reads or as a percentage of the whole sample. Choosing a **Taxonomic group** recalculates the intersections
+  from taxa in that group using the same presence thresholds.
 
 AMR tab
 -------

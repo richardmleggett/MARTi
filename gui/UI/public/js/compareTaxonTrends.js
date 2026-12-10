@@ -219,6 +219,10 @@ function renderCompareTaxonTrends(data) {
   compareTaxonTrendsRows = [];
   var status = $('#compareTaxonTrendsStatus');
   var parsed = HeatmapTaxaSelection.parseTaxonIds($('#compareTaxonTrendsIds').val());
+  var scope = selectedTaxonomicGroup;
+  if (scope && $('#compareTaxonTrendsSelection').val() === 'broad_taxonomic_groups') {
+    parsed = { ids: TaxonomicGroups.rootIds(scope), invalid: [] };
+  }
   var denominatorId = $('#compareTaxonTrendsDenominator').val().trim();
   var minimumText = $('#compareTaxonTrendsMinimumPercent').val();
   var minimumPercent = Number(minimumText);
@@ -250,6 +254,7 @@ function renderCompareTaxonTrends(data) {
   var percentMode = $('#compareTaxonTrendsShowPercent').prop('checked');
   var sharedScale = $('#compareTaxonTrendsSharedScale').prop('checked');
   var rows = [], missingDates = 0, missingTrees = 0, missingDenominators = 0, denominatorName = '';
+  var includedIds = new Set();
   order.forEach(function(ordered, index) {
     var sample = samples.find(function(item) {
       return item.runId === ordered.runId && item.id === ordered.name;
@@ -263,7 +268,8 @@ function renderCompareTaxonTrends(data) {
     var date = compareSampleMetadataGroup(sample, 'date');
     if (dateAxis && !compareTaxonTrendsValidDate(date)) { missingDates++; return; }
     var cells = HeatmapTaxaSelection.buildSampleCells(
-      source.tree[plotLevelSelectedCompareTreeName], parsed.ids, denominatorId, minimumPercent);
+      source.tree[plotLevelSelectedCompareTreeName], parsed.ids, denominatorId, minimumPercent, scope);
+    cells.includedIds.forEach(id => includedIds.add(id));
     if (!denominatorName && cells.denominatorName) denominatorName = cells.denominatorName;
     if (cells.missingDenominator) missingDenominators++;
     var series = compareTaxonTrendsSeries(sample, mode);
@@ -277,6 +283,14 @@ function renderCompareTaxonTrends(data) {
         percent: cell.proportion * 100 });
     });
   });
+  if (scope && rows.length) {
+    if (!includedIds.size) {
+      status.text('None of the listed taxa have results within ' + scope + '.');
+      return;
+    }
+    parsed.ids = parsed.ids.filter(id => includedIds.has(id));
+    rows = rows.filter(row => includedIds.has(row.taxonId));
+  }
   compareTaxonTrendsRows = rows;
   if (!rows.length) {
     status.text(dateAxis ? 'No selected samples have both a sampling date and taxonomy data at this LCA cutoff.' :

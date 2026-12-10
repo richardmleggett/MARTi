@@ -22,6 +22,25 @@ const options = { rank: 7, mode: 'groups', minReads: 2, minPercent: 0.1, minGrou
 const group = (run, id) => ({ a: 'Winter', b: 'Winter', c: 'Spring', d: '' })[id];
 const name = (run, id) => id;
 
+test('UpSet filters by clade and applies the minimum abundance to whole-sample counts', () => {
+  function fungalSample(id, shared, rare) {
+    return { runId: 'run', id, tree: { tree: { ncbiID: 1, rank: 0, summedValue: 1000,
+      children: [
+        { ncbiID: 2, rank: 1, children: [{ ncbiID: 20, rank: 7, summedValue: 900 }] },
+        { ncbiID: 2759, rank: 1, children: [{ ncbiID: 4751, rank: 2, children: [
+          { ncbiID: 10, rank: 7, summedValue: shared },
+          { ncbiID: 11, rank: 7, summedValue: rare }
+        ] }] }
+      ] } } };
+  }
+  const result = calculateCompareUpSet([fungalSample('a', 20, 6), fungalSample('b', 40, 4),
+    fungalSample('c', 0, 0)], {
+    ...options, mode: 'samples', minPercent: 1, taxonomicGroup: 'Fungi'
+  }, group, name);
+  assert.deepEqual(result.sets.map(set => [...set.taxa]), [['10'], ['10'], []]);
+  assert.deepEqual(result.intersections.map(item => [item.mask, item.count]), [[3, 1]]);
+});
+
 test('group UpSet uses sample thresholds and counts exact taxon intersections', () => {
   const entries = [
     sample('r1', 'a', { 10: 2, 20: 3, 40: 1 }),

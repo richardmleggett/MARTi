@@ -2,16 +2,15 @@
 var compareUpSetResult = null;
 var compareUpSetTimer = null;
 var compareUpSetByUserChosen = false;
-var compareUpSetBroadGroups = ['Bacteria', 'Archaea', 'Fungi', 'Plants', 'Animals', 'Viruses', 'Other'];
+var upSetTaxonomicGroups = typeof module === 'object' && module.exports ? require('./taxonomicGroups') : TaxonomicGroups;
+var compareUpSetBroadGroups = upSetTaxonomicGroups.broadGroups.concat('Other');
 var compareUpSetBroadColours = {
   Bacteria: '#1f77b4', Archaea: '#9467bd', Fungi: '#ff7f0e', Plants: '#2ca02c',
   Animals: '#d62728', Viruses: '#17becf', Other: '#7f7f7f'
 };
 
 function compareUpSetBroadGroup(id, inherited) {
-  var names = { '2': 'Bacteria', '2157': 'Archaea', '4751': 'Fungi',
-    '33090': 'Plants', '33208': 'Animals', '10239': 'Viruses' };
-  return names[String(id)] || inherited || 'Other';
+  return upSetTaxonomicGroups.broadGroup(id) || inherited || 'Other';
 }
 
 function compareUpSetGroupCounts(ids, taxonGroups) {
@@ -45,15 +44,17 @@ function compareUpSetIntersectionTooltipLines(item, sets, stacked, taxonGroups) 
     }) : []);
 }
 
-function compareUpSetTaxa(root, rank, minReads, minPercent) {
+function compareUpSetTaxa(root, rank, minReads, minPercent, taxonomicGroup) {
   var total = Number(root && root.summedValue);
   var counts = new Map(), names = new Map(), groups = new Map();
   if (!Number.isFinite(total) || total <= 0) return null;
-  var stack = [{ node: root, group: 'Other' }];
+  var rootIds = upSetTaxonomicGroups.rootIds(taxonomicGroup);
+  var stack = [{ node: root, group: 'Other', included: !rootIds.length }];
   while (stack.length) {
     var current = stack.pop(), node = current.node;
     var broadGroup = compareUpSetBroadGroup(node.ncbiID, current.group);
-    if (Number(node.rank) === rank) {
+    var included = current.included || rootIds.includes(String(node.ncbiID));
+    if (included && Number(node.rank) === rank) {
       var id = String(node.ncbiID), value = Number(node.summedValue);
       if (/^\d+$/.test(id) && id !== '0' && id !== '1' &&
           String(node.name || '').toLowerCase() !== 'unclassified' && Number.isFinite(value) && value > 0) {
@@ -64,7 +65,7 @@ function compareUpSetTaxa(root, rank, minReads, minPercent) {
       continue;
     }
     if (Array.isArray(node.children)) node.children.forEach(function(child) {
-      stack.push({ node: child, group: broadGroup });
+      stack.push({ node: child, group: broadGroup, included: included });
     });
   }
   var present = new Set();
@@ -88,7 +89,7 @@ function calculateCompareUpSet(entries, options, groupValue, displayName) {
     var run = entry && entry.runId, sample = entry && entry.id;
     var group = mode === 'groups' ? String(groupValue(run, sample) || '').trim() : '';
     if (mode === 'groups' && !group) { excludedUngrouped++; return; }
-    var result = compareUpSetTaxa(entry && entry.tree && entry.tree.tree, rank, minReads, minPercent);
+    var result = compareUpSetTaxa(entry && entry.tree && entry.tree.tree, rank, minReads, minPercent, options.taxonomicGroup);
     if (!result) { excludedNoRoot++; return; }
     var key = mode === 'groups' ? 'group:' + group : JSON.stringify([String(run), String(sample)]);
     if (!lookup.has(key)) {
@@ -220,6 +221,8 @@ function renderCompareUpSet() {
   if (!compareUpSetByUserChosen) $('#compareUpSetBy').val(hasGroups ? 'groups' : 'samples');
   else if (!hasGroups && $('#compareUpSetBy').val() === 'groups') $('#compareUpSetBy').val('samples');
   var mode = $('#compareUpSetBy').val() || 'samples';
+  var taxonomicGroup = selectedTaxonomicGroup;
+  $('#compareUpSetStack').prop('disabled', Boolean(taxonomicGroup));
   $('#compareUpSetGroupMin').prop('disabled', mode !== 'groups');
   var top = Number($('#compareUpSetTop').val());
   if (!Number.isInteger(top) || top < 1 || top > 40) {
@@ -227,7 +230,7 @@ function renderCompareUpSet() {
   }
   try {
     compareUpSetResult = calculateCompareUpSet(compareTreeDataGlobal, {
-      rank: taxonomicRankSelectedCompare, mode: mode,
+      rank: taxonomicRankSelectedCompare, mode: mode, taxonomicGroup: taxonomicGroup,
       minReads: $('#compareUpSetReads').val(), minPercent: $('#compareUpSetPercent').val(),
       minGroupSamples: $('#compareUpSetGroupMin').val()
     }, compareSampleGroupValue, compareSampleDisplayNameById);
@@ -235,10 +238,12 @@ function renderCompareUpSet() {
     $('#compareUpSetStatus').text(error.message); return;
   }
   var result = compareUpSetResult, columns = result.intersections.slice(0, top);
-  var stackByBroadGroup = $('#compareUpSetStack').val() === 'broad';
+  var stackByBroadGroup = !taxonomicGroup && $('#compareUpSetStack').val() === 'broad';
+  var barColour = compareUpSetBroadColours[taxonomicGroup] || '#4e73df';
   var note = result.sets.length + ' sets · ' + result.taxa.size + ' taxa · ' + columns.length +
     ' of ' + result.intersections.length + ' intersections shown · ' +
-    taxonomicLevelDictRev[result.rank] + ' · LCA ' + lcaAbundanceCompare + '%.';
+    taxonomicLevelDictRev[result.rank] + (taxonomicGroup ? ' · ' + taxonomicGroup : '') +
+    ' · LCA ' + lcaAbundanceCompare + '%.';
   if (result.excludedUngrouped) note += ' ' + result.excludedUngrouped + ' ungrouped samples excluded.';
   if (result.excludedNoRoot) note += ' ' + result.excludedNoRoot + ' samples without usable counts excluded.';
   if (Number(lcaAbundanceCompare) > result.minPercent) note += ' Current LCA data exclude taxa below ' +
@@ -324,7 +329,7 @@ function renderCompareUpSet() {
       var segmentWidth = set.taxa.size ? barWidth * segment.count / set.taxa.size : 0;
       compareOrdinationSvgElement('rect', { x: 15 + 125 - barWidth + setOffset, y: y - 8,
         width: segmentWidth, height: 16,
-        fill: stackByBroadGroup ? compareUpSetBroadColours[segment.group] : '#4e73df',
+        fill: stackByBroadGroup ? compareUpSetBroadColours[segment.group] : barColour,
         class: stackByBroadGroup ? 'compareUpSetBarSegment' : '',
         'data-broad-group': stackByBroadGroup ? segment.group : '' }, setGroup);
       setOffset += segmentWidth;
@@ -367,7 +372,7 @@ function renderCompareUpSet() {
       var segmentTop = barBottom - columnOffset - segmentHeight;
       compareOrdinationSvgElement('rect', { x: x - 10, y: segmentTop,
         width: 20, height: segmentHeight,
-        fill: stackByBroadGroup ? compareUpSetBroadColours[segment.group] : '#4e73df',
+        fill: stackByBroadGroup ? compareUpSetBroadColours[segment.group] : barColour,
         class: stackByBroadGroup ? 'compareUpSetBarSegment' : '',
         'data-broad-group': stackByBroadGroup ? segment.group : '' }, group);
       columnOffset += segmentHeight;

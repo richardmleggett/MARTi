@@ -73,6 +73,22 @@ test('uses descendant sums and the chosen percent denominator', () => {
   assert.equal(buildSampleCells(tree, ['562'], '4751', 0).missingDenominator, true);
 });
 
+test('scopes taxon counts without changing the explicit denominator or the minimum root percent', () => {
+  const tree = {
+    ncbiID: 1, summedValue: 1000, children: [
+      { ncbiID: 2, summedValue: 950 },
+      { ncbiID: 4751, summedValue: 50, children: [
+        { ncbiID: 10, summedValue: 45 }, { ncbiID: 11, summedValue: 5 }
+      ] }
+    ]
+  };
+  const result = buildSampleCells(tree, ['2', '10', '11'], '1', 1, 'Fungi');
+  assert.deepEqual(result.includedIds, ['10', '11']);
+  assert.equal(result.cells['2'].value, 0);
+  assert.equal(result.cells['10'].proportion, 0.045);
+  assert.equal(result.cells['11'].value, 0);
+});
+
 test('resolves traffic lights colour thresholds in percentage or count units', () => {
   assert.deepEqual(
     resolveColourThresholds({ low: '', mid: '', high: '' }, 0.001, 0.1, true).domain,

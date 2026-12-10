@@ -156,7 +156,8 @@ function transitionPercent(stacked) {
 
     yAxis.tickFormat(function(d) { return d * 100; });
     d3.select("#compareStackedBarYAxisTitle")
-    .text("Classified " + plotLevelSelectedCompareTooltipPrefix.toUpperCase().toLowerCase() + "s (%)");
+    .text("Classified " + plotLevelSelectedCompareTooltipPrefix.toLowerCase() + "s (%" +
+        (selectedTaxonomicGroup ? " within " + selectedTaxonomicGroup : "") + ")");
     // yAxis.tickFormat(d3.format("%"));
     renderStackedLayers(stacked);
 }

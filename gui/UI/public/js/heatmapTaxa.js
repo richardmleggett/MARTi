@@ -133,6 +133,8 @@ function renderCompareHeatmapTaxa(compareSampleData) {
   if (preset) preset.taxa.forEach(function(taxon) { presetNames[taxon.id] = taxon.name; });
 
   var selectedData = [];
+  var scope = selectedTaxonomicGroup;
+  var includedIds = new Set();
   var missingDenominators = 0;
   sortCompareNameArray.forEach(function(orderedSample) {
     var source = compareSampleData.find(function(sample) {
@@ -141,8 +143,9 @@ function renderCompareHeatmapTaxa(compareSampleData) {
     if (!source || !source.tree || !source.tree[plotLevelSelectedCompareTreeName]) return;
 
     var result = HeatmapTaxaSelection.buildSampleCells(
-      source.tree[plotLevelSelectedCompareTreeName], parsed.ids, denominatorId, minimumPercent
+      source.tree[plotLevelSelectedCompareTreeName], parsed.ids, denominatorId, minimumPercent, scope
     );
+    result.includedIds.forEach(id => includedIds.add(id));
     if (result.missingDenominator) missingDenominators++;
     parsed.ids.forEach(function(id) {
       var cell = result.cells[id];
@@ -165,13 +168,18 @@ function renderCompareHeatmapTaxa(compareSampleData) {
   });
 
   hmTaxaData = selectedData;
-  hmTaxaTaxa = parsed.ids;
+  hmTaxaTaxa = scope ? parsed.ids.filter(id => includedIds.has(id)) : parsed.ids;
   if (!selectedData.length) {
     status.text('');
     showHeatmapTaxaEmptyState('No selected samples have taxonomy data at the current LCA cutoff.');
     return;
   }
-  var message = 'Showing ' + parsed.ids.length + ' listed taxa across ' + selectedData.length + ' samples.';
+  if (!hmTaxaTaxa.length) {
+    status.text('');
+    showHeatmapTaxaEmptyState('None of the listed taxa have results within ' + scope + '.');
+    return;
+  }
+  var message = 'Showing ' + hmTaxaTaxa.length + ' listed taxa across ' + selectedData.length + ' samples.';
   if (missingDenominators) {
     message += ' ' + missingDenominators + ' sample(s) have no reads at denominator taxon ' + denominatorId + '; their percentages are zero.';
   }
@@ -183,7 +191,7 @@ function renderCompareHeatmapTaxa(compareSampleData) {
   }
   status.text(message);
   hideHeatmapTaxaEmptyState();
-  plotHeatmapTaxa(selectedData, parsed.ids);
+  plotHeatmapTaxa(selectedData, hmTaxaTaxa);
 }
 
 
@@ -772,7 +780,8 @@ var legendTitle;
 if(compareHmTaxaRead == "percent"){
   legendTitle = data[0] && data[0].selectedTaxaMode ?
     plotLevelSelectedCompareTooltipPrefix + "s (% of taxon " + data[0].denominatorTaxonId + ")" :
-    "Classified " + plotLevelSelectedCompareTooltipPrefix.toUpperCase().toLowerCase() + "s (%)";
+    "Classified " + plotLevelSelectedCompareTooltipPrefix.toLowerCase() + "s (%" +
+      (selectedTaxonomicGroup ? " within " + selectedTaxonomicGroup : "") + ")";
 } else {
   legendTitle = "Classified " + plotLevelSelectedCompareTooltipPrefix.toUpperCase().toLowerCase() + "s";
 }

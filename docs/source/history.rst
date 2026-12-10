@@ -37,6 +37,9 @@ MARTi GUI:
 * Read statistics columns in the Dashboard taxa table (chosen from a new *Columns* menu) and the Samples page export,
   and a *Reads* section in the taxon panel. The *Columns* menu also controls the Genome spread column, which is shown
   automatically when a sample has genome spread data. Values a sample doesn't have are greyed out in the menu.
+* Added a **Taxonomic group** selector to filter Dashboard and Compare taxonomy views and the Compare UpSet plot
+  to a broad group such as Bacteria, Fungi or Viruses. On narrower screens, **Taxonomy options** opens the controls
+  and shows a summary of the active settings beside the button.
 
 marti-llm:
 

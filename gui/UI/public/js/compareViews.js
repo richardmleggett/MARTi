@@ -409,6 +409,7 @@ function setCompareView(view) {
     $('#compare' + name + 'Tab').toggleClass('active', selected).attr('aria-selected', String(selected));
   });
   $('#compareTaxonomyOptionsBar').prop('hidden', view === 'Amr');
+  $('#compareTaxonomicGroupControl').prop('hidden', view !== 'Plots' && view !== 'TaxonRelationships');
   $('#compareSamplesSummary').toggleClass('mt-5', view !== 'Amr').toggleClass('mt-3', view === 'Amr');
   if (view === 'Plots' && Array.isArray(compareTreeDataGlobal)) {
     updateComparePlots(compareTreeDataGlobal, true);

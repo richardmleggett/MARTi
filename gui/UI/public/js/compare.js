@@ -29,6 +29,11 @@ function initialiseComparePage() {
   var controls = compareControlsByScope.get(scope) || {};
   compareControlsByScope.set(scope, controls);
   compareTreeDataGlobal = [];
+  initialiseTaxonomicGroupSelector('#compareTaxonomicGroup', function() {
+    if ($('#comparePlotsView').prop('hidden')) renderCompareUpSet();
+    else updateComparePlots(compareTreeDataGlobal, true);
+  });
+  initialiseTaxonomyOptions('compareTaxonomyOptionsBar');
   socket.emit('abundance-options-request', { clientId: uuid, page: 'compare' });
 
 
@@ -599,7 +604,7 @@ var opacityTransitionTime = 150;
     if (higherTaxaShow == "show") {  
       var rootTotal = compareTaxaData["-5"]["values"][run][sample]["rootSum"];
       var higherTaxaNodeValue = rootTotal - sumOfChartValues;
-      if (unclassified == "hide") {
+      if (unclassified == "hide" && unclassifiedNode) {
         higherTaxaNodeValue -= unclassifiedNode.chartValue;
       }
 
@@ -890,6 +895,10 @@ updateCompareSampleSummary();
 
 function updateComparePlots(compareSampleData,treeplot) {
   applyCompareSampleOrder();
+  var group = selectedTaxonomicGroup;
+  var hasGroupResults = false;
+  $('#comparePlotsView').removeClass('taxonomicGroupEmpty');
+  $('#compareTaxonomicGroupEmpty').prop('hidden', true);
 
 compareTaxaData = {"n/a":{name: "Other", ncbiRank: "n/a"},"-5":{name: "Higher taxa", ncbiRank: "n/a", values: {}}};
 
@@ -923,6 +932,10 @@ for (var sampleData of selectedCompareMetaDataArray) {
   if (plotLevelSelectorChanged) {
     plotLevelDataManipulation(plotLevelSelectedCompareId,data);
   }
+  if (group) {
+    data = TaxonomicGroups.filterTree(data, group);
+    hasGroupResults ||= Number(data.summedValue) > 0;
+  }
 
   assignToObject(compareTaxaData, ["-5", 'values', runId, id, 'rootSum'], data.summedValue);
 
@@ -932,7 +945,7 @@ for (var sampleData of selectedCompareMetaDataArray) {
   function taxaAtRank(d) {
 
     if (d.rank < taxonomicRankSelectedCompare) {
-      if(taxonomicRankSelectedCompare == 10){
+      if (taxonomicRankSelectedCompare == 10 && (!group || d.ncbiID != 1)) {
         sampleTaxaAtRank.push(d);
       };
       if (d.name == "unclassified") {
@@ -972,7 +985,7 @@ for (var sampleData of selectedCompareMetaDataArray) {
     })
 
     var unclassifiedIndex = findWithAttr(thisSampleTreeSorted, "name", "unclassified");
-    if (unclassifiedIndex == -1) {
+    if (unclassifiedIndex == -1 && unclassifiedNode) {
         thisSampleTreeSorted.push(unclassifiedNode);
     }
 
@@ -1005,6 +1018,12 @@ for (var sampleData of selectedCompareMetaDataArray) {
 
   };
 
+updateCompareDiversityTable(compareSampleData);
+if (group && !hasGroupResults) {
+  $('#comparePlotsView').addClass('taxonomicGroupEmpty');
+  $('#compareTaxonomicGroupEmpty').text('No ' + group + ' results at this LCA cutoff.').prop('hidden', false);
+  return;
+}
 
 donutCompareData = [];
 stackedBarCompareData = [];
@@ -1067,7 +1086,6 @@ plotCompareDonut(donutCompareData,taxaTotalCounts["donut"]);
 
 renderCompareHeatmapTaxa(compareSampleData);
 renderCompareTaxonTrends(compareSampleData);
-updateCompareDiversityTable(compareSampleData);
 
 
 
@@ -1339,11 +1357,12 @@ function buildCompareTree(data){
 
   newCompareTree = {};
   var newCompareTreeTaxa = [];
+  var group = selectedTaxonomicGroup;
   compareTreeSampleNodes = {};
 
     for (var sample of data) {
       // var tree = sample.tree;
-      var tree = sample["tree"][plotLevelSelectedCompareTreeName];
+      var tree = TaxonomicGroups.filterTree(sample.tree[plotLevelSelectedCompareTreeName], group);
 
       var sampleRun = sample.jsonId + "_" + sample.jsonRunId;
       var nodes = d3.layout.tree().nodes(tree);
@@ -1353,8 +1372,8 @@ function buildCompareTree(data){
 
       function recursiveTreeCheck(d) {
         var taxa = d.ncbiID;
-        var proportion = d.value/sampleAssignedReadTotal;
-        var summedProportion = d.summedValue/sampleAssignedReadTotal;
+        var proportion = sampleAssignedReadTotal ? d.value/sampleAssignedReadTotal : 0;
+        var summedProportion = sampleAssignedReadTotal ? d.summedValue/sampleAssignedReadTotal : 0;
         if(!newCompareTreeTaxa.includes(taxa)){
           newCompareTreeTaxa.push(taxa);
 

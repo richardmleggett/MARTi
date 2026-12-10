@@ -35,8 +35,8 @@ Taxonomy tab
 ------------
 
 * *Taxa Table* - the taxa at the selected rank and cutoff, with their NCBI taxon ID, rank, read count (reads assigned
-  to the taxon itself), summed count (including all its descendants) and percentage of analysed reads. *Export*
-  saves the table as CSV.
+  to the taxon itself), summed count (including all its descendants) and percentage of analysed reads. When you
+  choose a **Taxonomic group**, that column shows percentages within the group. *Export* saves the table as CSV.
 
   When genome spread is calculated (a development feature; see :ref:`genomespread`), the table also has a *Genome
   spread* column for species and strains: how evenly the taxon's reads are spread across its genome, coloured green,
@@ -56,8 +56,8 @@ Taxonomy tab
 * *Tree* - the taxonomic tree, with node sizes scaled by read count (linear, square root or log scale). Choose curved
   or straight links, a tree or cluster layout, and how many leaves to show.
 * *Treemap* - nested rectangles sized by abundance, coloured by a chosen rank (domain to genus). Options include square
-  or rectangular shapes, the background colour, showing only one group of organisms (for example Bacteria,
-  Eukaryota or Viruses), group labels and a minimum font size.
+  or rectangular shapes, the background colour, group labels and a minimum font size. Use **Taxonomic group** in
+  the options bar to focus on a particular group.
 * *Sankey* - the flow of reads from the root through each rank to the leaf taxa, with options to choose which ranks are
   shown as columns and labelled.
 

@@ -1,6 +1,12 @@
 function initialiseDashboardPage() {
 initialiseDashboardDiversity();
 initialiseDashboardViews();
+initialiseTaxonomicGroupSelector('#dashboardTaxonomicGroup', function() {
+  if (!treeDataBoth) return;
+  hideGenomeSpreadPanel();
+  redrawDashboardTaxonomy();
+});
+initialiseTaxonomyOptions('dashboardTaxonomyOptionsBar');
 
 socket.emit('abundance-options-request', { clientId: uuid, page: 'dashboard' });
 
@@ -637,6 +643,7 @@ var treeMapData;
 
 var treeDataBoth;
 var treeDataBoth2;
+var dashboardTaxonomyScopeEmpty = false;
 
 socket.on('dashboard-tree-response', function(data) {
 
@@ -668,6 +675,10 @@ socket.on('dashboard-tree-response', function(data) {
 
   treeMapDataRaw = JSON.parse(JSON.stringify(treeDataBoth));
 
+  redrawDashboardTaxonomy();
+});
+
+function redrawDashboardTaxonomy() {
   switchDataAbundanceLevel(plotLevelSelectedDashboardTreeName);
 
   newTreeData = true;
@@ -678,8 +689,7 @@ socket.on('dashboard-tree-response', function(data) {
   globUpdate(globDonutData);
   newTreeData = false;
   plotLevelSelectorChanged = false;
-
-});
+}
 
 
 socket.on('dashboard-alerts-response', function(data) {
@@ -751,12 +761,17 @@ socket.on('dashboard-alerts-response', function(data) {
 
 
 function switchDataAbundanceLevel(treeName) {
-  root = treeDataBoth[treeName];
-  treeMapData = treeMapDataRaw[treeName];
+  var group = selectedTaxonomicGroup;
+  root = TaxonomicGroups.filterTree(treeDataBoth[treeName], group);
+  treeMapData = TaxonomicGroups.filterTree(treeMapDataRaw[treeName], group);
+  globDonutData = TaxonomicGroups.filterTree(treeDataBoth2[treeName], group);
   root.x0 = 0;
   root.y0 = 0;
-
-  globDonutData = treeDataBoth2[treeName];
+  dashboardTaxonomyScopeEmpty = Boolean(group && !(Number(root.summedValue) || Number(root.summedYield)));
+  $('#dashboardTaxonomyView').toggleClass('taxonomicGroupEmpty', dashboardTaxonomyScopeEmpty);
+  $('#dashboardTaxonomicGroupEmpty').prop('hidden', !dashboardTaxonomyScopeEmpty)
+    .text(group ? 'No ' + group + ' results at this LCA cutoff.' : '');
+  $(taxonomyDataTable.column(5).header()).text(group ? '% within ' + group : '% of Analysed');
 }
 
 var readCountAtLevelMax;
@@ -830,6 +845,7 @@ function plotLevelDataManipulation(selectedLevel,d){
 }
 
 function globUpdate(data) {
+if (dashboardTaxonomyScopeEmpty) return;
 
 if (plotLevelSelectorChanged) {
   plotLevelDataManipulation(plotLevelSelectedDashboardId,data);
@@ -1199,6 +1215,7 @@ function setDashboardView(view) {
       .attr('aria-selected', String(selected));
   });
   $('#dashboardTaxonomyOptionsBar').prop('hidden', view === 'Amr');
+  $('#dashboardTaxonomicGroupControl').prop('hidden', view !== 'Taxonomy');
   $('#dashboardSummaryRow').toggleClass('mt-5', view !== 'Amr').toggleClass('mt-3', view === 'Amr');
   requestAnimationFrame(function() {
     if (currentPage !== 'Dashboard') return;
@@ -1306,25 +1323,10 @@ function resizeOptionsFullscreen() {
     plotLevelSelectedDashboardTreeName =
       plotLevelSelectorDashboardObject[plotLevelSelectedDashboardId].treeName;
 
-    // keep other charts in sync
-    switchDataAbundanceLevel(plotLevelSelectedDashboardTreeName);
     replacePlotLevelText();
-    plotLevelSelectorChanged = true;
-    taxonomicRankChanged     = true;
-
-
-
-    // then update the others
-    globUpdate(globDonutData);
-    treeUpdate(root);
-    treeMapUpdate(treeMapData);
-    if (dashboardAccumulationDataAvailable && typeof rareData !== 'undefined') plotRarefactionCompare(rareData);
-
     sankeyResetTopNOnNextBuild = true;
-    updateSankeyFromActiveTree();
-
-    plotLevelSelectorChanged = false;
-    taxonomicRankChanged     = false;
+    redrawDashboardTaxonomy();
+    if (dashboardAccumulationDataAvailable && typeof rareData !== 'undefined') plotRarefactionCompare(rareData);
   });
 
 

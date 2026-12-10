@@ -3,6 +3,90 @@ var taxonomicLevelDictRev = {"0":"no rank", "1":"domain", "2":"kingdom", "3":"ph
 
 var taxonomicRankSelectedText;
 var taxonomicRankSelectedTextLowerCase;
+var selectedTaxonomicGroup = '';
+
+function updateSeasonalMartiLogo() {
+  const now = new Date();
+  document.documentElement.classList.toggle('marti-santa-hat', now.getMonth() === 11 && now.getDate() >= 10);
+
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  setTimeout(updateSeasonalMartiLogo, nextMidnight - now);
+}
+
+updateSeasonalMartiLogo();
+
+function initialiseTaxonomyOptions(barId) {
+  const bar = document.getElementById(barId);
+  const toggle = bar.querySelector('.martiTaxonomyToggle');
+  const summary = bar.querySelector('.martiTaxonomySummary');
+  const controls = document.getElementById(toggle.getAttribute('aria-controls'));
+  const rank = controls.querySelector('[data-taxonomy-rank]');
+  const group = controls.querySelector('[data-taxonomy-group]');
+  const groupRow = group.closest('.martiTaxonomyOption');
+  const abundance = controls.querySelector('[data-taxonomy-abundance]');
+
+  bar.classList.toggle('topToggled', document.body.classList.contains('sidebar-toggled'));
+
+  function updateSummary() {
+    const cutoff = controls.querySelector('.abundance-button > .active');
+    const parts = [
+      groupRow.hidden ? '' : group.textContent.trim(),
+      rank.textContent.trim(),
+      cutoff ? cutoff.textContent.trim() : '',
+      abundance.textContent.trim() === 'bp yield' ? 'bp yield' : ''
+    ];
+    const text = parts.filter(Boolean).join(' · ');
+    if (summary.textContent !== text) summary.textContent = text;
+  }
+
+  toggle.addEventListener('click', () => {
+    toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') === 'false'));
+  });
+
+  bar.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !toggle.getClientRects().length ||
+        toggle.getAttribute('aria-expanded') === 'false' || event.target.closest('.dropdown.show')) return;
+    event.preventDefault();
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.focus();
+  });
+
+  // The existing controls also update when available cutoffs arrive from the server.
+  const observer = new MutationObserver(updateSummary);
+  observer.observe(controls, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributeFilter: ['class', 'hidden']
+  });
+  updateSummary();
+}
+
+function initialiseTaxonomicGroupSelector(id, onChange) {
+  var toggle = $(id);
+  var menu = toggle.siblings('.dropdown-menu');
+  for (const group of ['', ...Object.keys(TaxonomicGroups.groups)]) {
+    $('<button>', { type: 'button', class: 'dropdown-item', 'data-taxonomic-group': group,
+      text: group || 'All taxa' }).appendTo(menu);
+  }
+
+  function showSelection() {
+    var label = selectedTaxonomicGroup || 'All taxa';
+    toggle.text(label).attr('aria-label', 'Taxonomic group: ' + label);
+    menu.find('[data-taxonomic-group]').each(function() {
+      var active = this.dataset.taxonomicGroup === selectedTaxonomicGroup;
+      $(this).toggleClass('active', active).attr('aria-current', active ? 'true' : null);
+    });
+  }
+
+  showSelection();
+  menu.on('click', '[data-taxonomic-group]', function() {
+    if (this.dataset.taxonomicGroup === selectedTaxonomicGroup) return;
+    selectedTaxonomicGroup = this.dataset.taxonomicGroup;
+    showSelection();
+    onChange();
+  });
+}
 
 var colourPalettes = {
   default11: ['#a6cee3', '#1f78b4', '#b2df8a', '#33a02c', '#fb9a99', '#e31a1c', '#fdbf6f', '#ff7f00', '#cab2d6', '#6a3d9a', '#ffed75'],

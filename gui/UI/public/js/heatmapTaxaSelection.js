@@ -1,8 +1,8 @@
 (function(root, factory) {
-  var api = factory();
+  var api = factory(typeof module === 'object' && module.exports ? require('./taxonomicGroups') : root.TaxonomicGroups);
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.HeatmapTaxaSelection = api;
-})(typeof window !== 'undefined' ? window : globalThis, function() {
+})(typeof window !== 'undefined' ? window : globalThis, function(taxonomicGroups) {
   function parseTaxonIds(text) {
     var tokens = String(text || '').split(/[\s,;]+/).filter(Boolean);
     var ids = [];
@@ -19,14 +19,14 @@
     return { ids: ids, invalid: invalid };
   }
 
-  function buildSampleCells(tree, ids, denominatorId, minimumRootPercent) {
-    var nodes = {};
-    var stack = tree ? [tree] : [];
-    while (stack.length) {
-      var node = stack.pop();
-      nodes[String(node.ncbiID)] = node;
-      if (Array.isArray(node.children)) stack.push.apply(stack, node.children);
-    }
+  function buildSampleCells(tree, ids, denominatorId, minimumRootPercent, group) {
+    var nodes = Object.create(null);
+    var includedNodes = Object.create(null);
+    taxonomicGroups.forEachInGroup(tree, group, function(node, included) {
+      var id = String(node.ncbiID);
+      nodes[id] = node;
+      if (included) includedNodes[id] = node;
+    });
 
     var root = nodes['1'] || tree;
     var rootCount = root ? Number(root.summedValue) || 0 : 0;
@@ -35,7 +35,7 @@
     var minimumCount = rootCount * minimumRootPercent / 100;
     var cells = {};
     ids.forEach(function(id) {
-      var node = nodes[id];
+      var node = includedNodes[id];
       var count = node ? Number(node.summedValue) || 0 : 0;
       if (count < minimumCount) count = 0;
       cells[id] = {
@@ -45,7 +45,7 @@
         proportion: denominator > 0 ? count / denominator : 0
       };
     });
-    return { cells: cells, denominator: denominator,
+    return { cells: cells, denominator: denominator, includedIds: ids.filter(id => includedNodes[id]),
       denominatorName: denominatorNode && denominatorNode.name ? denominatorNode.name : '',
       missingDenominator: denominator <= 0 };
   }

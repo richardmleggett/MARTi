@@ -358,6 +358,7 @@ var preNodes;
 var preReadCountSum;
 
 function treeUpdate(source) {
+  if (dashboardTaxonomyScopeEmpty) return;
   if (plotLevelSelectorChanged) {
     plotLevelDataManipulation(plotLevelSelectedDashboardId,root);
   }
