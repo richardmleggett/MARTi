@@ -408,9 +408,6 @@ $('#sampleSearchField').on('click.sampleSearch', function(event) {
 });
 
 $('#sampleSearchInput').on('input.sampleSearch', function() {
-  if (window.martiPoreGame && window.martiPoreGame.checkTrigger(this.value)) {
-    this.value = '';
-  }
   ++sampleTaxonSuggestionRequestSerial;
   clearTimeout(sampleTaxonSuggestionTimer);
   sampleSearchSuggestions = [];
@@ -467,6 +464,17 @@ $('#sampleSearchInput').on('keydown.sampleSearch', function(event) {
     }
     var draft = this.value.trim();
     if (!draft) return;
+    // Easter eggs: the secret word plus Enter, only when no samples match it,
+    // so a real search for that text always wins.
+    var table = window.samplePageDataTable;
+    if (table && table.rows({ search: 'applied' }).count() === 0 &&
+        ((window.martiPoreGame && window.martiPoreGame.checkTrigger(draft)) ||
+         (window.martiBinGame && window.martiBinGame.checkTrigger(draft)))) {
+      this.value = '';
+      hideSampleTaxonSuggestions();
+      drawSampleSearch();
+      return;
+    }
     var parsed = /^(taxon|sample|run|pipeline|barcode|status)\s*:\s*(.*)$/i.exec(draft);
     if (parsed) {
       var type = parsed[1].toLowerCase();

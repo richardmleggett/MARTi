@@ -1,6 +1,7 @@
 /*
  * MARTi Easter egg: "Pore Caller".
- * Type "gattaca" into the search box on the Samples page to play.
+ * Type "gattaca" into the search box on the Samples page and press Enter to
+ * play. It only launches when no samples match, so real searches come first.
  *
  * A single strand of DNA translocates through a nanopore. Call each base
  * (A, C, G or T) while it sits in the pore's sensing region. Translocation
