@@ -33,6 +33,7 @@
    :caption: Viewing results
 
    gui
+   guiprojects
    guisamples
    guidashboard
    guicompare
