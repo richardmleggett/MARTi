@@ -23,6 +23,7 @@
    running
    cmdline
    configfiles
+   lca
    metadata
    continuing
    advanced

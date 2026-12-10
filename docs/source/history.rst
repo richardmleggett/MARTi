@@ -16,6 +16,14 @@ MARTi Engine:
 * Corrected the check on the number of fields in BLAST output lines.
 * The ``meanIdentity`` and ``meanMaxIdentity`` values in the tree files were worked out after being written, so they
   lagged one write behind (0.0 when a taxon first appeared). They are now current.
+* LCA filters (``LCAMinIdentity``, ``LCAMinLength``, ``LCAMinQueryCoverage`` and ``LCAMinCombinedScore``) are now
+  applied to each BLAST hit before the read's best hit is chosen. Previously they were only applied to the best hit,
+  so a read could be left unassigned when that hit failed even though other hits passed. With tied bit scores and
+  E-values, the result also depended on the order of the BLAST output. Hits that fail the filters no longer
+  contribute to the LCA, and the ``LCAScorePercent`` window is now measured from the best hit that passed. Some reads
+  that were previously unassigned will now be assigned, and a few may be assigned to a more specific taxon. See
+  :ref:`lca`.
+* The identity tie-break added in v1.0.0 now only applies when the E-values are also equal.
 
 MARTi GUI:
 
@@ -37,6 +45,7 @@ marti-llm:
 
 Documentation:
 
+* New page describing :ref:`how MARTi's LCA algorithm assigns BLAST reads to taxa <lca>`.
 * Updated the Projects, Samples and Compare guides and refreshed the Projects and Samples screenshots. Removed
   obsolete Bioconda version notes from the installation guide, quick start and tutorial.
 
