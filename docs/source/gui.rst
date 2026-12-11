@@ -105,6 +105,9 @@ but not change anything, for example on a server that several groups use. In res
 * Samples cannot be renamed.
 * Project and watched-folder management require regular mode. The server loads folders configured at startup or by its
   projects in restricted mode.
+* With project definitions configured, the main URL opens the project named by ``defaultProject``. Open another
+  project with its ``/project/<project-name>`` link. The project directory and cross-project comparisons are available
+  in regular mode.
 * The New analysis page is not available, and new analyses cannot be started.
 * The AI settings are hidden from *Options*, and narratives cannot be generated or regenerated (existing ones are still
   shown).

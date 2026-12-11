@@ -337,7 +337,8 @@ return time;
 };
 
 function urlFormat(){
-  var route = currentPage !== 'Projects' && clientProject
+  var projectRoute = !restrictedMode || window.location.pathname.startsWith('/project/');
+  var route = projectRoute && currentPage !== 'Projects' && clientProject
     ? '/project/' + encodeURIComponent(clientProject) : '/';
   if (window.location.pathname !== route) window.history.pushState(null, document.title, route);
 }
@@ -547,6 +548,7 @@ socket.on('connect', () => {
 socket.on('register-response', response => {
   uuid = response.id;
   restrictedMode = response.mode;
+  $('#projects-item').prop('hidden', restrictedMode);
   console.log("id: " + response.id);
   console.log("mode: " + restrictedMode);
 

@@ -633,7 +633,7 @@ function resultProjects(sample, name) {
 }
 
 function samplesListedFor(clientId) {
-  const project = clientData[clientId]?.project || defaultProject;
+  const project = clientData[clientId]?.project || (restrictedMode ? '' : defaultProject);
   const config = projectsEnabled ? projectsDatabase[project] : null;
   if (projectsEnabled && !config) return [];
   return Object.entries(sampleMetaDict).flatMap(([runId, samples]) =>
@@ -656,7 +656,10 @@ function comparisonSamples(client, selection) {
     if (!sample) continue;
     const key = JSON.stringify([item.runId, item.name]);
     if (seen.has(key)) continue;
-    const projects = resultProjects(sample, item.name);
+    const config = projectsDatabase[client.project];
+    const projects = restrictedMode
+      ? (config && projectContains(config, sample, item.name) ? [client.project] : [])
+      : resultProjects(sample, item.name);
     if (projectsEnabled && !projects.length) continue;
     const project = projects.includes(item.project) ? item.project :
       projects.includes(client.project) ? client.project : projects[0] || '';
@@ -680,13 +683,14 @@ function comparisonProjects(client) {
   return Array.from(new Set(client.selectedCompareSamples.map(sample => sample.project).filter(Boolean)));
 }
 
-function listProjects() {
-  const summaries = new Map(Object.entries(projectsDatabase).map(([id, config]) =>
+function listProjects(visibleProject) {
+  const entries = Object.entries(projectsDatabase).filter(([id]) => visibleProject === undefined || id === visibleProject);
+  const summaries = new Map(entries.map(([id, config]) =>
     [id, { id, description: config.description, samples: 0, latestAnalysis: null }]));
   for (const samples of Object.values(sampleMetaDict)) {
     for (const [name, meta] of Object.entries(samples)) {
-      for (const project of resultProjects(meta.sample, name)) {
-        const summary = summaries.get(project);
+      for (const [id, summary] of summaries) {
+        if (!projectContains(projectsDatabase[id], meta.sample, name)) continue;
         summary.samples++;
         const timestamp = Date.parse(meta.sample.analysisDate);
         if (Number.isFinite(timestamp) && (summary.latestAnalysis === null || timestamp > summary.latestAnalysis)) {
@@ -1402,7 +1406,8 @@ io.on('connect', function(socket){
           runId: data.currentDashboardSampleRun
         },
         selectedCompareSamples: [],
-        project: projectsDatabase[data.clientProject] ? data.clientProject : defaultProject,
+        project: projectsDatabase[data.clientProject] ? data.clientProject
+          : restrictedMode && !hasDefaultProject ? '' : defaultProject,
         sample: data.clientSample
       };
       console.log(`[${new Date().toLocaleString()}][${id}] New client ID`);
@@ -1436,8 +1441,9 @@ io.on('connect', function(socket){
   });
 
   socket.on('projects-request', (request, callback) => {
-    if (typeof callback !== 'function' || !clientData[request?.clientId]) return;
-    callback({ projects: listProjects(), defaultProject: defaultProject || '', hasDefaultProject,
+    if (typeof callback !== 'function' || !socket.rooms.has(request?.clientId)) return;
+    const project = restrictedMode ? clientData[request.clientId].project || '' : undefined;
+    callback({ projects: listProjects(project), defaultProject: project ?? defaultProject ?? '', hasDefaultProject,
       hasWatchedFolders: sampleWatchDirectories.size > 0 });
   });
 
@@ -1587,7 +1593,11 @@ io.on('connect', function(socket){
 
   socket.on('browse-project-request', (request, callback) => {
     const client = clientData[request?.clientId];
-    if (typeof callback !== 'function' || !client) return;
+    if (typeof callback !== 'function' || !client || !socket.rooms.has(request.clientId)) return;
+    if (restrictedMode) {
+      const project = client.project || '';
+      return callback((request.project || '') === project ? { project } : { error: 'Project is unavailable.' });
+    }
     if (projectsEnabled && !projectsDatabase[request.project]) {
       callback({ error: 'Project is unavailable.' });
       return;
@@ -1643,7 +1653,7 @@ io.on('connect', function(socket){
   function sampleFilterTrees(samples, clientId, allLoaded = false) {
     const client = clientData[clientId];
     if (!client) return [];
-    const project = client.project || defaultProject;
+    const project = client.project || (restrictedMode ? '' : defaultProject);
     const config = projectsEnabled ? projectsDatabase[project] : null;
     if (projectsEnabled && !config && !allLoaded) return [];
     const roots = [];

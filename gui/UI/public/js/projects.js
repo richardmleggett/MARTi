@@ -22,6 +22,11 @@ function initialiseMartiBrowsing() {
     }
     browsingStarted = true;
     martiProjects = response.projects;
+    if (restrictedMode) {
+      clientProject = response.defaultProject;
+      if (!clientSample) openMartiSamples(clientProject);
+      return;
+    }
     var saved;
     try { saved = JSON.parse(localStorage.getItem('martiBrowsing')); } catch (_) { /* Use defaults. */ }
     var projectLink = window.location.pathname.startsWith('/project/');
@@ -29,7 +34,7 @@ function initialiseMartiBrowsing() {
     if (!martiProjects.some(function(item) { return item.id === project; })) project = response.defaultProject;
     if (clientSample) { clientProject = project; return; }
     var showProjects = martiProjects.length > 1 && (!response.hasDefaultProject || !saved || saved.view === 'Projects');
-    if (!projectLink && (showProjects || (!restrictedMode && !response.hasWatchedFolders))) {
+    if (!projectLink && (showProjects || !response.hasWatchedFolders)) {
       clientProject = project;
       openMartiProjects();
     } else {
@@ -84,6 +89,7 @@ function scheduleMartiProjectRefresh() {
 }
 
 function openMartiProjects() {
+  if (restrictedMode) return;
   browsingRequest++;
   loadMartiBrowsingView('Projects', function() {
     $('#martiWatchedFoldersGuide').prop('hidden', restrictedMode);
@@ -762,7 +768,11 @@ function openMartiSamples(project, ready) {
       showMartiBrowsingError('MARTi could not open the selected project.');
       return;
     }
-    if (response.error) { openMartiProjects(); return; }
+    if (response.error) {
+      if (restrictedMode) showMartiBrowsingError(response.error);
+      else openMartiProjects();
+      return;
+    }
     clientProject = response.project || '';
     if (currentPage === 'Samples' && $.fn.DataTable.isDataTable('#samplePageDataTable')) {
       rememberMartiBrowsing('Samples');
@@ -784,7 +794,8 @@ function initialiseSampleProjectPicker() {
   var picker = $('#sampleProjectPicker').empty();
   $('#sampleProjectControl').prop('hidden', !martiProjects.length);
   martiProjects.forEach(function(project) { $('<option>', { value: project.id, text: project.id }).appendTo(picker); });
-  picker.val(clientProject).off('.martiProjects').on('change.martiProjects', function() { openMartiSamples(this.value); });
+  picker.val(clientProject).prop('disabled', restrictedMode).off('.martiProjects')
+    .on('change.martiProjects', function() { openMartiSamples(this.value); });
 }
 
 function comparisonSelectionKey(runId, name) {
