@@ -18,7 +18,10 @@ result is stored and can be used for sorting. Search matches sample details and 
 **Save project** to add the project to the Projects table.
 
 Use **Manage** to change a project's display name or description. You can also generate, copy, replace or remove its
-sharing link. When you copy a link for a separate restricted deployment, use that server's address.
+sharing link. **Generate a sharing link** saves a new link immediately and shows it in the open dialog.
+Removing or replacing a link shows a warning beneath the sharing controls. When you confirm, the previous URL stops
+working and any replacement link appears in the dialog.
+When you copy a link for a separate restricted deployment, use that server's address.
 For projects defined by a list of result folders,
 you can also change the selected samples. Use **Remove project** to remove the project and clear its default setting
 if it had one. Result files stay on disk. If only that project watched a folder, the watch ends when you restart the GUI.

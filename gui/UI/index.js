@@ -1223,6 +1223,13 @@ function updateProjectSharing(definition, action) {
   }
 }
 
+function projectSharePath(id, project) {
+  const token = project.definition.sharing?.token;
+  if (token) return '/project/' + encodeURIComponent(token);
+  if (!project.modern && !Object.hasOwn(project.definition, 'sharing')) return '/project/' + encodeURIComponent(id);
+  return '';
+}
+
 function projectRevision(project) {
   return createHash('sha256').update(JSON.stringify(project.definition)).digest('hex');
 }
@@ -1522,9 +1529,32 @@ io.on('connect', function(socket){
         ? Array.from(project.results).filter(directory => !loaded.has(directory)).length : 0;
       callback({ canSave: Boolean(source), canEditResults, samples, unavailableCount, revision: project ? projectRevision(project) : null,
         name: project?.name || '', description: project?.description || '',
-        sharePath: project?.definition.sharing?.token ? '/project/' + encodeURIComponent(project.definition.sharing.token)
-          : project && !project.modern && !Object.hasOwn(project.definition, 'sharing')
-            ? '/project/' + encodeURIComponent(request.project) : '' });
+        sharePath: project ? projectSharePath(request.project, project) : '' });
+    } catch (error) {
+      callback({ error: error.message });
+    }
+  });
+
+  socket.on('project-sharing-update', (request, callback) => {
+    if (typeof callback !== 'function') return;
+    if (restrictedMode || !socket.rooms.has(request?.clientId)) {
+      return callback({ error: 'Project editing is unavailable.' });
+    }
+    try {
+      const action = request.action;
+      if (!['generate', 'replace', 'remove'].includes(action)) throw new Error('Choose a valid sharing option.');
+      const id = request.project;
+      let project = projectForManagement(id, request.revision || null);
+      const hasLink = Boolean(projectSharePath(id, project));
+      const needsUpdate = action === 'generate' ? !hasLink : hasLink;
+      if (needsUpdate) {
+        const definition = { ...project.definition };
+        updateProjectSharing(definition, action === 'replace' ? 'generate' : action);
+        changeProjectInFiles(project.source, [], id, project.definition, id, definition);
+        project = { ...project, definition };
+        projectsDatabase[id] = project;
+      }
+      callback({ sharePath: projectSharePath(id, project), revision: projectRevision(project) });
     } catch (error) {
       callback({ error: error.message });
     }

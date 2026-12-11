@@ -85,6 +85,12 @@
             <option value="remove">Remove the sharing link</option>
           </select>
           <small class="form-text text-muted">Anyone with the link can open the project on a restricted server.</small>
+          <div class="alert alert-warning mt-2 mb-0" id="martiProjectSharingConfirm" role="group"
+            aria-describedby="martiProjectSharingWarning" hidden>
+            <p class="small mb-2" id="martiProjectSharingWarning"></p>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="martiKeepProjectLink">Keep current link</button>
+            <button type="button" class="btn btn-sm btn-danger" id="martiConfirmProjectLink"></button>
+          </div>
         </div>
         <p id="martiProjectRulesNote" class="small text-muted" hidden>This project uses membership rules from projects.json. Its name and description can be edited here.</p>
         <div id="martiProjectMembership">

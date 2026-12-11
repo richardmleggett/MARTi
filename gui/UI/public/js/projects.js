@@ -579,6 +579,12 @@ function initialiseProjectCreation() {
   var editingRevision = null;
   var sharingAction = $('#martiProjectSharingAction');
   var shareUrl = $('#martiProjectShareUrl');
+  var copyLink = $('#martiProjectCopyLink');
+  var sharingConfirm = $('#martiProjectSharingConfirm');
+  var keepLink = $('#martiKeepProjectLink');
+  var confirmLink = $('#martiConfirmProjectLink');
+  var copyFeedbackTimeout;
+  var pendingSharingAction = '';
   var removing = false;
   var formRequest = 0;
   var sampleSearch = initialiseProjectSampleSearch(function() { return samples; }, renderSamples, status);
@@ -590,11 +596,42 @@ function initialiseProjectCreation() {
   }
 
   function updateCount() {
+    const confirmSharing = Boolean(pendingSharingAction);
     $('#martiNewProjectCount').text(selection.size + (selection.size === 1 ? ' sample selected' : ' samples selected'));
-    save.prop('disabled', saving || (!editingProject && !selection.size) || !canSave);
-    remove.add(confirmRemove).prop('disabled', saving || !canSave);
+    save.prop('disabled', saving || confirmSharing || (!editingProject && !selection.size) || !canSave);
+    remove.add(confirmRemove).prop('disabled', saving || confirmSharing || !canSave);
+    back.prop('disabled', saving);
+    sharingAction.prop('disabled', saving || confirmSharing || !canSave);
+    keepLink.add(confirmLink).prop('disabled', saving);
     selectShown.prop('disabled', saving || !shownSamples.length)
       .text(allShownSelected() ? 'Deselect all shown' : 'Select all shown');
+  }
+
+  function showSharingConfirmation(action = '') {
+    pendingSharingAction = action;
+    sharingConfirm.prop('hidden', !action);
+    sharingAction.val('keep');
+    if (action) {
+      const replacing = action === 'replace';
+      $('#martiProjectSharingWarning').text(replacing
+        ? 'Replacing this link will make the current URL stop working. Share the new URL with anyone who still needs access.'
+        : 'Removing this link will make the current URL stop working. Anyone using it will need a new link.');
+      confirmLink.text(replacing ? 'Replace sharing link' : 'Remove sharing link');
+    }
+    updateCount();
+    if (action) keepLink.trigger('focus');
+  }
+
+  function showSharingLink(path) {
+    const hasLink = Boolean(path);
+    clearTimeout(copyFeedbackTimeout);
+    copyLink.text('Copy link');
+    shareUrl.val(hasLink ? new URL(path, window.location.origin).href : '');
+    $('#martiProjectShareLink').prop('hidden', !hasLink);
+    sharingAction.val('keep');
+    sharingAction.find('[value="keep"]').text(hasLink ? 'Keep the current sharing link' : 'No sharing link');
+    sharingAction.find('[value="generate"]').text(hasLink ? 'Replace the sharing link' : 'Generate a sharing link');
+    sharingAction.find('[value="remove"]').prop('hidden', !hasLink);
   }
 
   function updateSortIcons() {
@@ -672,7 +709,7 @@ function initialiseProjectCreation() {
     renderSamples();
   });
 
-  function showRemovalConfirmation(show) {
+  function showRemovalConfirmation(show = false) {
     removing = show;
     $('#martiProjectEditFields').prop('hidden', show);
     $('#martiProjectRemoveConfirm').prop('hidden', !show);
@@ -690,19 +727,15 @@ function initialiseProjectCreation() {
     editingProject = this.dataset.manageProject || '';
     editingRevision = null;
     form[0].reset();
-    shareUrl.val('');
-    $('#martiProjectShareLink').prop('hidden', true);
-    sharingAction.prop('disabled', true);
-    sharingAction.find('[value="keep"]').text('Keep current sharing settings');
-    sharingAction.find('[value="generate"]').text('Generate a sharing link');
-    sharingAction.find('[value="remove"]').prop('hidden', true);
+    showSharingLink('');
     nameInput.add(descriptionInput).prop('disabled', Boolean(editingProject));
     canSave = false;
     samples = [];
     selection.clear();
     sortColumn = 'analysisDate';
     descending = true;
-    showRemovalConfirmation(false);
+    showRemovalConfirmation();
+    showSharingConfirmation();
     $('#martiProjectMembership').prop('hidden', Boolean(editingProject));
     $('#martiProjectRulesNote, #martiProjectUnavailableSamples').prop('hidden', true);
     updateSortIcons();
@@ -721,15 +754,7 @@ function initialiseProjectCreation() {
       }
       canSave = response.canSave;
       editingRevision = response.revision;
-      sharingAction.prop('disabled', !canSave);
-      if (response.sharePath) {
-        shareUrl.val(new URL(response.sharePath, window.location.origin).href);
-        $('#martiProjectShareLink').prop('hidden', false);
-        sharingAction.find('[value="generate"]').text('Replace the sharing link');
-        sharingAction.find('[value="remove"]').prop('hidden', false);
-      } else {
-        sharingAction.find('[value="keep"]').text('No sharing link');
-      }
+      showSharingLink(response.sharePath);
       if (editingProject) {
         nameInput.val(response.name).prop('disabled', false).trigger('focus');
         descriptionInput.val(response.description || '').prop('disabled', false);
@@ -748,19 +773,69 @@ function initialiseProjectCreation() {
       if (!response.canEditResults) status.text('');
     });
   });
+  sharingAction.on('change', function() {
+    if (!editingProject || saving || !canSave) return;
+    if (this.value === 'remove' && shareUrl.val()) showSharingConfirmation('remove');
+    else if (this.value === 'generate') {
+      if (shareUrl.val()) showSharingConfirmation('replace');
+      else saveSharingLink('generate');
+    }
+  });
+  keepLink.on('click', function() {
+    showSharingConfirmation();
+    sharingAction.trigger('focus');
+  });
+  confirmLink.on('click', function() {
+    if (pendingSharingAction) saveSharingLink(pendingSharingAction);
+  });
+
+  function saveSharingLink(action) {
+    if (saving || !canSave) return;
+    const removingLink = action === 'remove';
+    saving = true;
+    updateCount();
+    status.text(removingLink ? 'Removing sharing link…' : action === 'replace' ? 'Replacing sharing link…' : 'Generating sharing link…');
+    socket.timeout(10000).emit('project-sharing-update', {
+      clientId: uuid, project: editingProject, revision: editingRevision, action
+    }, function(error, response) {
+      saving = false;
+      sharingAction.val('keep');
+      updateCount();
+      if (error || !response?.revision) {
+        status.text(response?.error || 'MARTi could not confirm the change. Reopen Manage to check the link.');
+        return;
+      }
+      editingRevision = response.revision;
+      showSharingConfirmation();
+      showSharingLink(response.sharePath);
+      (removingLink ? sharingAction : copyLink).trigger('focus');
+      status.text(removingLink ? 'Sharing link removed.' : action === 'replace' ? 'Sharing link replaced.' : 'Sharing link saved.');
+    });
+  }
+
   remove.on('click', function() { showRemovalConfirmation(true); });
-  $('#martiProjectCopyLink').on('click', async function() {
+  copyLink.on('click', async function() {
     const url = shareUrl.val();
+    const request = formRequest;
     try {
       await navigator.clipboard.writeText(url);
-      status.text('Link copied.');
     } catch (_) {
+      if (request !== formRequest || !modal.hasClass('show') || removing) return;
       shareUrl[0].focus();
       shareUrl[0].select();
       status.text('Copy the selected link.');
+      return;
     }
+    if (request !== formRequest || !modal.hasClass('show') || removing) return;
+    clearTimeout(copyFeedbackTimeout);
+    copyLink.text('Copied');
+    status.text('Link copied.');
+    copyFeedbackTimeout = setTimeout(function() { copyLink.text('Copy link'); }, 2000);
   });
-  back.on('click', function() { showRemovalConfirmation(false); remove.trigger('focus'); });
+  back.on('click', function() {
+    showRemovalConfirmation();
+    remove.trigger('focus');
+  });
   confirmRemove.on('click', function() { saveProject('project-remove', { project: editingProject }); });
   modal.on('hide.bs.modal', function(event) { if (saving) event.preventDefault(); });
   form.on('submit', function(event) {
