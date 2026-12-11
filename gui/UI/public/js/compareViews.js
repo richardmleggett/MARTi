@@ -57,7 +57,7 @@ function compareSampleDisplayNameById(runId, id) {
   });
   if (!sample) return id;
   var name = compareSampleDisplayName(sample.pathRun, sample.pathName, sample.id);
-  return sample.project && compareSettingsScope().startsWith('mixed:') ? name + ' [' + sample.project + ']' : name;
+  return sample.project && compareSettingsScope().startsWith('mixed:') ? name + ' [' + (sample.projectName || sample.project) + ']' : name;
 }
 
 function compareSampleDisplayNameHtml(runId, id) {

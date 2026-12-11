@@ -337,8 +337,8 @@ return time;
 };
 
 function urlFormat(){
-  var projectRoute = !restrictedMode || window.location.pathname.startsWith('/project/');
-  var route = projectRoute && currentPage !== 'Projects' && clientProject
+  if (restrictedMode && window.location.pathname.startsWith('/project/')) return;
+  var route = !restrictedMode && currentPage !== 'Projects' && clientProject
     ? '/project/' + encodeURIComponent(clientProject) : '/';
   if (window.location.pathname !== route) window.history.pushState(null, document.title, route);
 }
@@ -526,9 +526,7 @@ socket.on('connect', () => {
 
   var windowPath = window.location.pathname.split("/");
 
-  if (windowPath[1] == "project"){
-    clientProject = decodeURIComponent(windowPath[2]);
-  }
+  const projectRoute = windowPath[1] === 'project' ? decodeURIComponent(windowPath[2] || '') : '';
 
   if (windowPath[1] == "sample"){
     clientSample = windowPath[2];
@@ -539,7 +537,7 @@ socket.on('connect', () => {
     currentDashboardSampleName: currentDashboardSampleName,
     currentDashboardSampleRun: currentDashboardSampleRun,
     compareSampleObjectArray: compareSampleObjectArray,
-    clientProject: clientProject,
+    projectRoute,
     clientSample: clientSample
   });
 });

@@ -71,6 +71,21 @@
           <label for="martiNewProjectDescription">Description (optional)</label>
           <textarea class="form-control form-control-sm" id="martiNewProjectDescription" rows="2" maxlength="500"></textarea>
         </div>
+        <div class="form-group">
+          <label for="martiProjectSharingAction">Sharing link</label>
+          <div class="input-group input-group-sm mb-2" id="martiProjectShareLink" hidden>
+            <input type="text" class="form-control" id="martiProjectShareUrl" aria-label="Current sharing link" readonly>
+            <div class="input-group-append">
+              <button type="button" class="btn btn-outline-secondary" id="martiProjectCopyLink">Copy link</button>
+            </div>
+          </div>
+          <select class="custom-select custom-select-sm" id="martiProjectSharingAction">
+            <option value="keep">Keep current sharing settings</option>
+            <option value="generate">Generate a sharing link</option>
+            <option value="remove">Remove the sharing link</option>
+          </select>
+          <small class="form-text text-muted">Anyone with the link can open the project on a restricted server.</small>
+        </div>
         <p id="martiProjectRulesNote" class="small text-muted" hidden>This project uses membership rules from projects.json. Its name and description can be edited here.</p>
         <div id="martiProjectMembership">
         <label for="martiNewProjectSearch">Choose samples</label>

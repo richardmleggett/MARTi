@@ -101,50 +101,58 @@ MARTi reads project definitions from output folders supplied at startup through 
 ``MARTiSampleDirectory``. The GUI saves new projects in the first of those folders. In regular mode with no output
 folder supplied at startup, MARTi reads and saves project definitions in ``~/.marti/projects.json``.
 
-A project can include an optional ``description``, which appears in the Projects table. Use ``directories``, ``runs``
-and ``samples`` to match directories, runs and sample names, or list individual result folders under ``results``
-using paths relative to the project file. The GUI uses ``results`` for projects created through **Create project**.
+Use ``schemaVersion: 2`` and a ``projects`` object for new files. Each project key is a lowercase UUIDv4. The
+``name`` is the label shown in MARTi and ``description`` adds optional context. Set ``defaultProject`` to the UUID
+of the project to open at the root of a restricted server.
 
-Use ``watchDirectories`` to add output folders to monitor. Relative paths start from the folder containing
-``projects.json``. The membership rules still determine which results belong to the project. Several projects can
-share a watched folder. Use the startup options to load definitions from another output folder, and restart the
-GUI after editing ``projects.json`` by hand.
+Under ``include``, use ``directories``, ``runs`` and ``samples`` to match directories, runs and sample names, or use
+``results`` to list individual result folders. A result can match any of these rules. Relative directory and result
+paths start from the folder containing ``projects.json``. The GUI saves selections made through **Create project**
+under ``include.results``.
+
+Add ``watchDirectories`` alongside ``include`` to monitor additional output folders. The inclusion rules still
+determine which results belong to the project. Relative watch paths also start from the folder containing
+``projects.json``. Restart the GUI after editing the file by hand.
 
 An example ``projects.json`` follows.
 
 ::
 
     {
-        "defaultProject": "bambi",
-        "bambi": {
-            "description": "Infant gut microbiome samples",
-            "directories": [],
-            "runs": [
-                "BAMBI_P103M_400ng_RAD4_20122017",
-                "BAMBI_P106I_LSQK108_02022018",
-                "BAMBI_P116I_SQK108_02022018",
-                "BAMBI_P205G_1D_12012018",
-                "BAMBI_P8_1D_19092017"
-            ],
-            "samples": []
-        },
-        "marc": {
-            "directories": ["/path/to/marti_output/marc"],
-            "runs": [],
-            "samples": []
-        },
-        "airseq": {
-            "watchDirectories": ["/path/to/marti_output/airseq"],
-            "directories": ["/path/to/marti_output/airseq"],
-            "samples": ["NorfolkSeq_test_sample"]
+        "schemaVersion": 2,
+        "defaultProject": "16bb025f-18e4-46fb-bf01-2000f5b7ca23",
+        "projects": {
+            "16bb025f-18e4-46fb-bf01-2000f5b7ca23": {
+                "name": "BAMBI",
+                "description": "Infant gut microbiome samples",
+                "include": {
+                    "runs": ["BAMBI_P103M_400ng_RAD4_20122017", "BAMBI_P8_1D_19092017"]
+                }
+            },
+            "650d3984-224e-46b9-9793-02934e760d3b": {
+                "name": "Garden air samples",
+                "include": {"directories": ["airseq"]},
+                "watchDirectories": ["airseq"],
+                "sharing": {"token": "5812e928-eb3c-4c99-922e-ad23d2667067"}
+            }
         }
     }
 
-The ``bambi`` project groups specific MARTi runs and ``marc`` matches results from a directory. The ``airseq``
-project adds an output folder to watch and matches results by directory or sample name. ``defaultProject`` supplies
-the default project when no project is specified in
-the URL or remembered by the browser. The Projects page can open first, particularly on a first visit with several
-projects. Open a specific project's Samples page by following a link such as ``http://localhost:3000/project/airseq``.
+On a restricted server, a configured token opens its project at ``/project/<sharing-token>``. **Manage project**
+can generate, copy, replace or remove the link while keeping the project ID. Use a fresh token for each shared
+project and keep the project file private. The tokens in this example are for illustration.
+
+MARTi also reads the original flat format. To write a version 2 copy, run the following command from the old server
+working directory if the original ``directories`` entries use relative paths.
+
+::
+
+    node scripts/migrate_projects.js /path/to/projects.json /path/to/projects-v2.json
+
+The script gives each project a new UUID, updates ``defaultProject`` and preserves old UUID-based links by moving
+their UUIDs into ``sharing.token``. Give projects with placeholder names a display name before publishing. Keep a
+backup and replace the old file with the migrated copy in the same output folder. Update any bookmarks that used
+a readable legacy key to use a freshly generated sharing link if collaborators need them.
 
 A project can also define two things for the Compare page:
 
@@ -158,25 +166,28 @@ A project can also define two things for the Compare page:
 For example::
 
     {
-        "defaultProject": "marc",
-        "marc": {
-            "directories": ["/path/to/marti_output/marc"],
-            "sampleGroups": [
-                {"runId": "MARC_Yare_101117", "sampleId": "MARC_Yare_101117_F1", "group": "Upstream"},
-                {"runId": "MARC_Yare_101117", "sampleId": "MARC_Yare_101117_F2", "group": "Downstream"}
-            ],
-            "heatmapTaxaPresets": [
-                {
-                    "id": "faecal_indicators",
-                    "name": "Faecal indicator bacteria",
-                    "denominatorTaxonId": "2",
-                    "minimumRootPercent": 0,
-                    "taxa": [
-                        {"id": "562", "name": "Escherichia coli"},
-                        {"id": "1350", "name": "Enterococcus"}
-                    ]
-                }
-            ]
+        "schemaVersion": 2,
+        "projects": {
+            "abc3f29a-af7e-4641-82c1-0b682f2af145": {
+                "name": "MARC",
+                "include": {"directories": ["marc"]},
+                "sampleGroups": [
+                    {"runId": "MARC_Yare_101117", "sampleId": "MARC_Yare_101117_F1", "group": "Upstream"},
+                    {"runId": "MARC_Yare_101117", "sampleId": "MARC_Yare_101117_F2", "group": "Downstream"}
+                ],
+                "heatmapTaxaPresets": [
+                    {
+                        "id": "faecal_indicators",
+                        "name": "Faecal indicator bacteria",
+                        "denominatorTaxonId": "2",
+                        "minimumRootPercent": 0,
+                        "taxa": [
+                            {"id": "562", "name": "Escherichia coli"},
+                            {"id": "1350", "name": "Enterococcus"}
+                        ]
+                    }
+                ]
+            }
         }
     }
 

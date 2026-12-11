@@ -10,7 +10,10 @@ const { createHash } = require('crypto');
 const { sampleHasTaxon, suggestTaxa } = require('./services/taxonFilter');
 const { normalizeHeatmapTaxaPresets } = require('./services/heatmapTaxaPresets');
 const { normalizeProjectSampleGroups } = require('./services/projectSampleGroups');
-const { addProjectToFile, canonicalProjectPath, changeProjectInFiles } = require('./services/projectFiles');
+const {
+  addProjectToFile, canonicalProjectPath, changeProjectInFiles, projectDefinitions,
+  projectForRoute, projectSelectors, validateProjectDefinition
+} = require('./services/projectFiles');
 const { loadWatchedFolders, saveWatchedFolders, resolveWatchedFolder, browseWatchedFolders } = require('./services/watchedFolders');
 const { calculateOrdination, calculateDendrogram, calculateDistanceMatrix } = require('./services/ordination');
 const { LlmSettings, defaultSettingsPath } = require('./services/llmSettings');
@@ -666,6 +669,8 @@ function comparisonSamples(client, selection) {
     seen.add(key);
     validated.push({ runId: item.runId, name: item.name, project });
     metadata.push({ ...sample, displayRunId: sample.runId, runId: item.runId, project, projects,
+      projectName: projectsDatabase[project]?.name || '',
+      projectNames: projects.map(id => projectsDatabase[id].name),
       legacyRunAmbiguous: runNameCounts.get(sample.pathRunName) > 1 });
   }
   return { selection: validated, metadata };
@@ -686,7 +691,7 @@ function comparisonProjects(client) {
 function listProjects(visibleProject) {
   const entries = Object.entries(projectsDatabase).filter(([id]) => visibleProject === undefined || id === visibleProject);
   const summaries = new Map(entries.map(([id, config]) =>
-    [id, { id, description: config.description, samples: 0, latestAnalysis: null }]));
+    [id, { id, name: config.name, description: config.description, samples: 0, latestAnalysis: null }]));
   for (const samples of Object.values(sampleMetaDict)) {
     for (const [name, meta] of Object.entries(samples)) {
       for (const [id, summary] of summaries) {
@@ -1094,82 +1099,80 @@ if (!restrictedMode) {
   }
 }
 const projectDirectoriesAtStartup = startupDirectories.length ? startupDirectories : projectFileDirectory ? [projectFileDirectory] : [];
-if (projectDirectoriesAtStartup.length) {
-  for (var dir of projectDirectoriesAtStartup) {
-    if (!dir.endsWith("/")) {
-      dir = dir + "/";
-    }
-
-    try {
-      const projectsObj = fsExtra.readJsonSync(dir + "projects.json");
-      
-      // Read default project from the JSON
-      if (projectsObj.defaultProject) {
-        projectDefaultSources.set(canonicalProjectPath(dir), projectsObj.defaultProject);
-      }
-
-      for (const [project, selectors] of Object.entries(projectsObj)) {
-        if (project !== "defaultProject" && selectors && typeof selectors === 'object' && !Array.isArray(selectors)) {
-          registerProjectWatchDirectories(selectors.watchDirectories, dir, project);
-          var projectRuns = [];
-          var projectDirectories = [];
-          var projectSamples = [];
-          var projectHeatmapTaxaPresets = null;
-          var projectHeatmapTaxaPresetsError = null;
-          var projectSampleGroups = [];
-          var projectSampleGroupsError = null;
-
-          if (Object.prototype.hasOwnProperty.call(selectors, 'heatmapTaxaPresets')) {
-            try {
-              projectHeatmapTaxaPresets = normalizeHeatmapTaxaPresets(selectors.heatmapTaxaPresets);
-            } catch (error) {
-              projectHeatmapTaxaPresets = [];
-              projectHeatmapTaxaPresetsError = error.message;
-              console.error(`Invalid heatmap presets for project ${project}: ${error.message}`);
-            }
-          }
-
-          if (Object.prototype.hasOwnProperty.call(selectors, 'sampleGroups')) {
-            try {
-              projectSampleGroups = normalizeProjectSampleGroups(selectors.sampleGroups);
-            } catch (error) {
-              projectSampleGroupsError = error.message;
-              console.error(`Invalid sample groups for project ${project}: ${error.message}`);
-            }
-          }
-
-          for (const [selector, values] of Object.entries(selectors)) {
-            if (!Array.isArray(values)) continue;
-            if (selector === "directories") {
-              projectDirectories = values;
-            } else if (selector === "runs") {
-              projectRuns = values;
-            } else if (selector === "samples") {
-              projectSamples = values;
-            }
-          }
-          const source = canonicalProjectPath(dir);
-          if (projectsDatabase[project] && projectsDatabase[project].source !== source) ambiguousProjectNames.add(project);
-          projectsDatabase[project] = {
-            source, definition: selectors,
-            description: typeof selectors.description === 'string' ? selectors.description : '',
-            "directories": projectDirectories,
-            "runs": projectRuns,
-            "samples": projectSamples,
-            results: new Set((Array.isArray(selectors.results) ? selectors.results : [])
-              .filter(directory => typeof directory === 'string' && directory.trim())
-              .map(directory => canonicalProjectPath(path.resolve(dir, directory)))),
-            "heatmapTaxaPresets": projectHeatmapTaxaPresets,
-            "heatmapTaxaPresetsError": projectHeatmapTaxaPresetsError,
-            "sampleGroups": projectSampleGroups,
-            "sampleGroupsError": projectSampleGroupsError
-          };
+let projectConfigurationPresent = false;
+for (const dir of new Set(projectDirectoriesAtStartup.map(canonicalProjectPath))) {
+  const file = path.join(dir, 'projects.json');
+  try {
+    const contents = fsExtra.readJsonSync(file);
+    projectConfigurationPresent = true;
+    const definitions = projectDefinitions(contents);
+    if (Object.hasOwn(contents, 'defaultProject')) projectDefaultSources.set(dir, contents.defaultProject);
+    for (const [id, definition] of Object.entries(definitions)) {
+      try {
+        const modern = contents.schemaVersion === 2;
+        validateProjectDefinition(id, definition, modern);
+        if (projectsDatabase[id] && projectsDatabase[id].source !== dir) {
+          ambiguousProjectNames.add(id);
+          console.error(`Duplicate project ID ${id} in ${file}.`);
+          continue;
         }
+        const selectors = projectSelectors(definition);
+        const rules = key => Array.isArray(selectors[key]) ? selectors[key] : [];
+        const project = {
+          source: dir, definition, modern,
+          name: typeof definition.name === 'string' && definition.name.trim()
+            ? definition.name.trim() : (/^[0-9a-f-]{36}$/i.test(id) ? 'Shared project' : id),
+          description: typeof definition.description === 'string' ? definition.description : '',
+          directories: rules('directories').map(directory => modern && typeof directory === 'string'
+            ? path.resolve(dir, directory) : directory),
+          runs: rules('runs'),
+          samples: rules('samples'),
+          results: new Set(rules('results').filter(directory => typeof directory === 'string' && directory.trim())
+            .map(directory => canonicalProjectPath(path.resolve(dir, directory)))),
+          heatmapTaxaPresets: null,
+          sampleGroups: []
+        };
+        if (Object.hasOwn(definition, 'heatmapTaxaPresets')) {
+          try { project.heatmapTaxaPresets = normalizeHeatmapTaxaPresets(definition.heatmapTaxaPresets); }
+          catch (error) {
+            project.heatmapTaxaPresets = [];
+            project.heatmapTaxaPresetsError = error.message;
+            console.error(`Invalid heatmap presets for project ${id} in ${file}: ${error.message}`);
+          }
+        }
+        if (Object.hasOwn(definition, 'sampleGroups')) {
+          try { project.sampleGroups = normalizeProjectSampleGroups(definition.sampleGroups); }
+          catch (error) {
+            project.sampleGroupsError = error.message;
+            console.error(`Invalid sample groups for project ${id} in ${file}: ${error.message}`);
+          }
+        }
+        projectsDatabase[id] = project;
+        registerProjectWatchDirectories(definition.watchDirectories, dir, id);
+      } catch (error) {
+        console.error(`Invalid project ${id} in ${file}: ${error.message}`);
       }
-    } catch (err) {
-      // console.error("Error reading projects.json:", err);
     }
-
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      projectConfigurationPresent = true;
+      console.error(`Could not load ${file}: ${error.message}`);
+    }
+  }
+}
+const projectsByToken = new Map();
+for (const [id, project] of Object.entries(projectsDatabase)) {
+  const token = project.definition.sharing?.token;
+  if (!token) continue;
+  const other = projectsByToken.get(token);
+  if (other || Object.hasOwn(projectsDatabase, token)) {
+    console.error(`Sharing token for project ${id} in ${project.source} conflicts with project ${other || token}.`);
+  }
+  projectsByToken.set(token, id);
+}
+for (const [source, id] of projectDefaultSources) {
+  if (typeof id !== 'string' || !Object.hasOwn(projectsDatabase, id)) {
+    console.error(`Unknown defaultProject in ${path.join(source, 'projects.json')}.`);
   }
 }
 for (const folder of sampleWatchDirectories.values()) {
@@ -1181,7 +1184,7 @@ for (const folder of sampleWatchDirectories.values()) {
 function refreshProjectDefaults() {
   const names = Object.keys(projectsDatabase);
   const configuredDefault = Array.from(projectDefaultSources.values()).pop();
-  projectsEnabled = names.length > 0;
+  projectsEnabled = names.length > 0 || (restrictedMode && projectConfigurationPresent);
   hasDefaultProject = typeof configuredDefault === 'string' && Boolean(projectsDatabase[configuredDefault]);
   defaultProject = hasDefaultProject ? configuredDefault : names[0];
 }
@@ -1189,7 +1192,7 @@ function refreshProjectDefaults() {
 refreshProjectDefaults();
 
 function projectUsesResultList(project) {
-  return Array.isArray(project.definition.results) && !project.runs.length && !project.directories.length && !project.samples.length;
+  return Array.isArray(projectSelectors(project.definition).results) && !project.runs.length && !project.directories.length && !project.samples.length;
 }
 
 function loadedProjectResults(selection) {
@@ -1202,17 +1205,22 @@ function loadedProjectResults(selection) {
   }));
 }
 
-function projectDetailsFromRequest(request, previous) {
+function projectDetailsFromRequest(request) {
   const name = typeof request.name === 'string' ? request.name.trim() : '';
   const description = typeof request.description === 'string' ? request.description.trim() : '';
-  if (!name || name.length > 100 || /^defaultproject$/i.test(name) || name === '.' || name === '..' || /[/\\\x00-\x1f\x7f]/.test(name)) {
-    throw new Error('Enter a project name of up to 100 characters without slashes. The name defaultProject is reserved.');
-  }
+  if (!name || name.length > 100) throw new Error('Enter a project name of up to 100 characters.');
   if (description.length > 500) throw new Error('Use a description of up to 500 characters.');
-  if (Object.keys(projectsDatabase).some(project => project !== previous && project.toLowerCase() === name.toLowerCase())) {
-    throw new Error('A project with that name already exists.');
+  const sharingAction = request.sharingAction ?? 'keep';
+  if (!['keep', 'generate', 'remove'].includes(sharingAction)) throw new Error('Choose a valid sharing option.');
+  return { name, description, sharingAction };
+}
+
+function updateProjectSharing(definition, action) {
+  if (action === 'generate') definition.sharing = { ...definition.sharing, token: uuidv4() };
+  if (action === 'remove') {
+    definition.sharing = { ...definition.sharing };
+    delete definition.sharing.token;
   }
-  return { name, description };
 }
 
 function projectRevision(project) {
@@ -1317,6 +1325,7 @@ app.get('/:runId/:sampleId/:lca/csv', function (req, res) {
 })
 
 app.get('/project/:project', function (req, res) {
+  res.set('Referrer-Policy', 'no-referrer');
   res.sendFile(__dirname + '/indexNode.html');
 })
 
@@ -1399,6 +1408,9 @@ io.on('connect', function(socket){
       id = data.uuid;
     }
 
+    const route = data.projectRoute ?? (!restrictedMode ? data.clientProject : '');
+    const linkedProject = projectForRoute(projectsDatabase, route, restrictedMode);
+    const unavailableProject = Boolean(route && !linkedProject);
     if(!clientData.hasOwnProperty(id)) {
       clientData[id] = {
         selectedDashboardSample: {
@@ -1406,8 +1418,8 @@ io.on('connect', function(socket){
           runId: data.currentDashboardSampleRun
         },
         selectedCompareSamples: [],
-        project: projectsDatabase[data.clientProject] ? data.clientProject
-          : restrictedMode && !hasDefaultProject ? '' : defaultProject,
+        project: linkedProject || (restrictedMode && (unavailableProject || !hasDefaultProject) ? '' : defaultProject),
+        unavailableProject,
         sample: data.clientSample
       };
       console.log(`[${new Date().toLocaleString()}][${id}] New client ID`);
@@ -1444,6 +1456,8 @@ io.on('connect', function(socket){
     if (typeof callback !== 'function' || !socket.rooms.has(request?.clientId)) return;
     const project = restrictedMode ? clientData[request.clientId].project || '' : undefined;
     callback({ projects: listProjects(project), defaultProject: project ?? defaultProject ?? '', hasDefaultProject,
+      currentProject: clientData[request.clientId].project || '',
+      unavailableProject: clientData[request.clientId].unavailableProject,
       hasWatchedFolders: sampleWatchDirectories.size > 0 });
   });
 
@@ -1507,7 +1521,10 @@ io.on('connect', function(socket){
       const unavailableCount = project && canEditResults
         ? Array.from(project.results).filter(directory => !loaded.has(directory)).length : 0;
       callback({ canSave: Boolean(source), canEditResults, samples, unavailableCount, revision: project ? projectRevision(project) : null,
-        description: project?.description || '' });
+        name: project?.name || '', description: project?.description || '',
+        sharePath: project?.definition.sharing?.token ? '/project/' + encodeURIComponent(project.definition.sharing.token)
+          : project && !project.modern && !Object.hasOwn(project.definition, 'sharing')
+            ? '/project/' + encodeURIComponent(request.project) : '' });
     } catch (error) {
       callback({ error: error.message });
     }
@@ -1519,17 +1536,21 @@ io.on('connect', function(socket){
       return callback({ error: 'Project creation is unavailable.' });
     }
     try {
-      const { name, description } = projectDetailsFromRequest(request);
+      const { name, description, sharingAction } = projectDetailsFromRequest(request);
       if (!projectFileDirectory) throw new Error('Configure a MARTi output folder before creating projects.');
       const results = loadedProjectResults(request.samples);
       if (!results.size) throw new Error('Select at least one sample.');
-      const definition = { description, results: Array.from(results, directory => path.relative(projectFileDirectory, directory) || '.') };
-      addProjectToFile(projectFileDirectory, name, definition);
-      projectsDatabase[name] = { source: projectFileDirectory, definition, description, results,
+      const id = uuidv4();
+      const definition = { name, description, include: {
+        results: Array.from(results, directory => path.relative(projectFileDirectory, directory) || '.')
+      }, sharing: {} };
+      updateProjectSharing(definition, sharingAction);
+      addProjectToFile(projectFileDirectory, id, definition);
+      projectsDatabase[id] = { source: projectFileDirectory, definition, modern: true, name, description, results,
         runs: [], samples: [], directories: [], sampleGroups: [], heatmapTaxaPresets: null };
-      publishProjectChange(null, name);
-      callback({ project: name, projects: listProjects() });
-      socket.broadcast.emit('projects-updated', { project: name });
+      publishProjectChange(null, id);
+      callback({ project: id, projects: listProjects() });
+      socket.broadcast.emit('projects-updated', { project: id });
     } catch (error) {
       callback({ error: error.message });
     }
@@ -1543,8 +1564,9 @@ io.on('connect', function(socket){
     try {
       const previous = request.project;
       const project = projectForManagement(previous, request.revision || null);
-      const { name, description } = projectDetailsFromRequest(request, previous);
-      const definition = { ...project.definition, description };
+      const { name, description, sharingAction } = projectDetailsFromRequest(request);
+      const definition = { ...project.definition, name, description };
+      updateProjectSharing(definition, sharingAction);
       let results = project.results;
       if (projectUsesResultList(project)) {
         results = loadedProjectResults(request.samples);
@@ -1553,20 +1575,13 @@ io.on('connect', function(socket){
         for (const directory of project.results) {
           if (!loaded.has(directory)) results.add(directory);
         }
-        definition.results = Array.from(results, directory => path.relative(project.source, directory) || '.');
+        if (definition.include) definition.include = { ...definition.include };
+        projectSelectors(definition).results = Array.from(results, directory => path.relative(project.source, directory) || '.');
       }
-      const defaultSources = Array.from(projectDefaultSources).filter(([, value]) => value === previous).map(([source]) => source);
-      changeProjectInFiles(project.source, defaultSources, previous, project.definition, name, definition);
-      const replacement = { ...project, description, definition, results };
-      if (previous !== name) {
-        const entries = Object.entries(projectsDatabase).map(([key, value]) => key === previous ? [name, replacement] : [key, value]);
-        projectsDatabase = Object.assign(Object.create(null), Object.fromEntries(entries));
-      } else {
-        projectsDatabase[name] = replacement;
-      }
-      publishProjectChange(previous, name);
-      callback({ previous, project: name, projects: listProjects() });
-      socket.broadcast.emit('projects-updated', { previous, project: name });
+      changeProjectInFiles(project.source, [], previous, project.definition, previous, definition);
+      projectsDatabase[previous] = { ...project, name, description, definition, results };
+      callback({ project: previous, projects: listProjects() });
+      socket.broadcast.emit('projects-updated', { project: previous });
     } catch (error) {
       callback({ error: error.message });
     }
@@ -1629,7 +1644,7 @@ io.on('connect', function(socket){
       callback({ presets: projects.flatMap(project =>
         (projectsDatabase[project]?.heatmapTaxaPresets || []).map(preset => ({
           ...preset, id: 'project-' + encodeURIComponent(JSON.stringify([project, preset.id])),
-          name: project + ' — ' + preset.name
+          name: projectsDatabase[project].name + ' — ' + preset.name
         }))) });
       return;
     }

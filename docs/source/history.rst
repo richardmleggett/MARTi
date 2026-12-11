@@ -32,6 +32,8 @@ MARTi GUI:
 
 * Added a :ref:`Projects page <guiprojects>` to create and manage projects, see how many samples are loaded and open
   a project's results. The Samples page can switch projects and keep selections for comparisons across projects.
+* Added a :ref:`versioned projects.json format <projects>` with stable UUIDs, display names and separate sharing
+  tokens. The migration command preserves existing UUID-based project links.
 * Added :ref:`watched folder management <guiwatchedfolders>` in regular mode. Start the GUI without an output path,
   browse for folders on the server and add or remove watches without restarting. Use **Browse for results** to
   restore results to an empty project.

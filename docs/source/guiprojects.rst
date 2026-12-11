@@ -17,7 +17,9 @@ narrow the list, then **Select all shown** to tick the matching rows. The **Resu
 result is stored and can be used for sorting. Search matches sample details and excludes the folder path. Click
 **Save project** to add the project to the Projects table.
 
-Use **Manage** to change a project's name or description. For projects defined by a list of result folders,
+Use **Manage** to change a project's display name or description. You can also generate, copy, replace or remove its
+sharing link. When you copy a link for a separate restricted deployment, use that server's address.
+For projects defined by a list of result folders,
 you can also change the selected samples. Use **Remove project** to remove the project and clear its default setting
 if it had one. Result files stay on disk. If only that project watched a folder, the watch ends when you restart the GUI.
 See :ref:`projects` for file locations, automatic sample selection rules and project defaults.

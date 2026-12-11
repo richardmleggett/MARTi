@@ -798,7 +798,7 @@ return result;
   var projectDirection = sampleOrdertype === "Project asc" ? 1 : -1;
   selectedCompareMetaDataArray.sort(function(a, b) {
     if (!a.project || !b.project) return Number(!a.project) - Number(!b.project);
-    return martiTableCollator.compare(a.project, b.project) * projectDirection;
+    return martiTableCollator.compare(a.projectName || a.project, b.projectName || b.project) * projectDirection;
   });
   sortCompareNameArray = selectedCompareMetaDataArray.map(function(sample) {
     return { name: sample.id, runId: sample.runId, pathRun: sample.pathRun, pathName: sample.pathName };
@@ -1232,8 +1232,8 @@ function updateCompareSampleNameList(names) {
     .text(function(d) { return d.displayRunId || d.runId; })
     .attr('title', function(d) { return d.displayRunId || d.runId; });
   compareSampleList.select('.compareSampleProject')
-    .text(function(d) { return d.project || '—'; })
-    .attr('title', function(d) { return (d.projects || []).join(', '); });
+    .text(function(d) { return d.projectName || d.project || '—'; })
+    .attr('title', function(d) { return (d.projectNames || d.projects || []).join(', '); });
   compareSampleList.select('.compareSampleBarcode')
     .text(function(d) { return formatBarcodeLabel(d.barcode); });
   compareSampleList.select('.compareSampleGroupInput')

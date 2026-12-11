@@ -23,6 +23,10 @@ function initialiseMartiBrowsing() {
     browsingStarted = true;
     martiProjects = response.projects;
     if (restrictedMode) {
+      if (response.unavailableProject) {
+        showMartiBrowsingError('This project link is unavailable.');
+        return;
+      }
       clientProject = response.defaultProject;
       if (!clientSample) openMartiSamples(clientProject);
       return;
@@ -30,7 +34,7 @@ function initialiseMartiBrowsing() {
     var saved;
     try { saved = JSON.parse(localStorage.getItem('martiBrowsing')); } catch (_) { /* Use defaults. */ }
     var projectLink = window.location.pathname.startsWith('/project/');
-    var project = (projectLink ? clientProject : saved && saved.project) || response.defaultProject;
+    var project = (projectLink ? response.currentProject : saved && saved.project) || response.defaultProject;
     if (!martiProjects.some(function(item) { return item.id === project; })) project = response.defaultProject;
     if (clientSample) { clientProject = project; return; }
     var showProjects = martiProjects.length > 1 && (!response.hasDefaultProject || !saved || saved.view === 'Projects');
@@ -130,7 +134,7 @@ function refreshMartiProjects() {
       var query = $('#martiProjectSearch').val().trim().toLowerCase();
       var rows = $('#martiProjectRows').empty();
       martiProjects.filter(function(project) {
-        return (project.id + ' ' + project.description).toLowerCase().includes(query);
+        return (project.name + ' ' + project.description).toLowerCase().includes(query);
       }).forEach(function(project) {
         var row = $('<tr>').appendTo(rows);
         var projectUrl = '/project/' + encodeURIComponent(project.id);
@@ -139,19 +143,19 @@ function refreshMartiProjects() {
           event.preventDefault();
           openMartiSamples(project.id);
         }
-        $('<a>', { href: projectUrl, text: project.id }).on('click', openProject).appendTo($('<td>').appendTo(row));
+        $('<a>', { href: projectUrl, text: project.name }).on('click', openProject).appendTo($('<td>').appendTo(row));
         $('<td>').text(project.description || '—').appendTo(row);
         $('<td>', { 'data-sort-number': project.samples }).text(project.samples).appendTo(row);
         $('<td>', { 'data-sort-number': project.latestAnalysis ?? '' })
           .text(project.latestAnalysis === null ? '—' : new Date(project.latestAnalysis).toLocaleString()).appendTo(row);
         var actions = $('<td>', { class: 'text-right text-nowrap' }).appendTo(row);
         $('<a>', { href: projectUrl, class: 'btn btn-sm btn-outline-secondary', text: 'View samples',
-          'aria-label': 'View samples for ' + project.id })
+          'aria-label': 'View samples for ' + project.name })
           .on('click', openProject)
           .appendTo(actions);
         if (!restrictedMode) {
           $('<button>', { type: 'button', class: 'btn btn-sm btn-outline-secondary ml-2', text: 'Manage',
-            'data-manage-project': project.id, 'aria-label': 'Manage project ' + project.id }).appendTo(actions);
+            'data-manage-project': project.id, 'aria-label': 'Manage project ' + project.name }).appendTo(actions);
         }
       });
       sortMartiTableRows(rows.closest('table')[0]);
@@ -573,6 +577,8 @@ function initialiseProjectCreation() {
   var saving = false;
   var editingProject = '';
   var editingRevision = null;
+  var sharingAction = $('#martiProjectSharingAction');
+  var shareUrl = $('#martiProjectShareUrl');
   var removing = false;
   var formRequest = 0;
   var sampleSearch = initialiseProjectSampleSearch(function() { return samples; }, renderSamples, status);
@@ -670,7 +676,7 @@ function initialiseProjectCreation() {
     removing = show;
     $('#martiProjectEditFields').prop('hidden', show);
     $('#martiProjectRemoveConfirm').prop('hidden', !show);
-    $('#martiProjectRemoveName').text(editingProject);
+    $('#martiProjectRemoveName').text(nameInput.val());
     $('#martiCreateProjectHeading').text(show ? 'Remove project' : editingProject ? 'Manage project' : 'Create project');
     remove.prop('hidden', show || !editingProject);
     save.prop('hidden', show);
@@ -684,6 +690,12 @@ function initialiseProjectCreation() {
     editingProject = this.dataset.manageProject || '';
     editingRevision = null;
     form[0].reset();
+    shareUrl.val('');
+    $('#martiProjectShareLink').prop('hidden', true);
+    sharingAction.prop('disabled', true);
+    sharingAction.find('[value="keep"]').text('Keep current sharing settings');
+    sharingAction.find('[value="generate"]').text('Generate a sharing link');
+    sharingAction.find('[value="remove"]').prop('hidden', true);
     nameInput.add(descriptionInput).prop('disabled', Boolean(editingProject));
     canSave = false;
     samples = [];
@@ -709,8 +721,17 @@ function initialiseProjectCreation() {
       }
       canSave = response.canSave;
       editingRevision = response.revision;
+      sharingAction.prop('disabled', !canSave);
+      if (response.sharePath) {
+        shareUrl.val(new URL(response.sharePath, window.location.origin).href);
+        $('#martiProjectShareLink').prop('hidden', false);
+        sharingAction.find('[value="generate"]').text('Replace the sharing link');
+        sharingAction.find('[value="remove"]').prop('hidden', false);
+      } else {
+        sharingAction.find('[value="keep"]').text('No sharing link');
+      }
       if (editingProject) {
-        nameInput.val(editingProject).prop('disabled', false).trigger('focus');
+        nameInput.val(response.name).prop('disabled', false).trigger('focus');
         descriptionInput.val(response.description || '').prop('disabled', false);
       }
       $('#martiProjectMembership').prop('hidden', !response.canEditResults);
@@ -728,6 +749,17 @@ function initialiseProjectCreation() {
     });
   });
   remove.on('click', function() { showRemovalConfirmation(true); });
+  $('#martiProjectCopyLink').on('click', async function() {
+    const url = shareUrl.val();
+    try {
+      await navigator.clipboard.writeText(url);
+      status.text('Link copied.');
+    } catch (_) {
+      shareUrl[0].focus();
+      shareUrl[0].select();
+      status.text('Copy the selected link.');
+    }
+  });
   back.on('click', function() { showRemovalConfirmation(false); remove.trigger('focus'); });
   confirmRemove.on('click', function() { saveProject('project-remove', { project: editingProject }); });
   modal.on('hide.bs.modal', function(event) { if (saving) event.preventDefault(); });
@@ -735,7 +767,7 @@ function initialiseProjectCreation() {
     event.preventDefault();
     if (removing || save.prop('disabled')) return;
     saveProject(editingProject ? 'project-update' : 'project-create', { project: editingProject, name: nameInput.val(),
-      description: descriptionInput.val(), samples: Array.from(selection.values()) });
+      description: descriptionInput.val(), sharingAction: sharingAction.val(), samples: Array.from(selection.values()) });
   });
 
   function saveProject(event, data) {
@@ -793,7 +825,7 @@ function openMartiSamples(project, ready) {
 function initialiseSampleProjectPicker() {
   var picker = $('#sampleProjectPicker').empty();
   $('#sampleProjectControl').prop('hidden', !martiProjects.length);
-  martiProjects.forEach(function(project) { $('<option>', { value: project.id, text: project.id }).appendTo(picker); });
+  martiProjects.forEach(function(project) { $('<option>', { value: project.id, text: project.name }).appendTo(picker); });
   picker.val(clientProject).prop('disabled', restrictedMode).off('.martiProjects')
     .on('change.martiProjects', function() { openMartiSamples(this.value); });
 }
@@ -830,7 +862,9 @@ function renderComparisonSelection() {
   var sort = panel.data('selectionSort');
   if (sort) {
     function value(sample) {
-      return String((sort.column === 'run' ? sample.displayRunId || sample.runId : sample[sort.column]) || '');
+      if (sort.column === 'run') return sample.displayRunId || sample.runId;
+      if (sort.column === 'project') return sample.projectName || sample.project || '';
+      return String(sample[sort.column] || '');
     }
     samples = samples.slice().sort(function(a, b) {
       return value(a).localeCompare(value(b), undefined, { numeric: true, sensitivity: 'base' }) * (sort.descending ? -1 : 1);
@@ -841,7 +875,7 @@ function renderComparisonSelection() {
     var row = $('<tr>').appendTo(rows);
     $('<th>', { scope: 'row', class: 'font-weight-normal', text: sample.id }).appendTo(row);
     $('<td>').text(run).appendTo(row);
-    $('<td>').text(sample.project || '—').appendTo(row);
+    $('<td>').text(sample.projectName || sample.project || '—').appendTo(row);
     $('<button>', { type: 'button', class: 'btn btn-sm btn-outline-secondary martiComparisonRemove', text: '×',
       title: 'Remove from comparison', 'aria-label': 'Remove ' + sample.id + ' from run ' + run + ' from comparison' })
       .on('click', function() {
