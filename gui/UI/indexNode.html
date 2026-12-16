@@ -20,6 +20,8 @@
   <link href="/css/index.css" rel="stylesheet">
   <link href="/css/compare.css" rel="stylesheet">
   <link href="/css/universal.css" rel="stylesheet">
+  <link href="/css/marti-brand.css" rel="stylesheet">
+  <script src="/js/marti-brand.js" defer></script>
 
 
 <link href="/css/jquery.dataTables.min.css" rel="stylesheet">
@@ -266,13 +268,26 @@
               </div>
             </li>
 
+            <li class="nav-item dropdown no-arrow mx-1" id="martiAccountControls" hidden>
+              <a class="nav-link dropdown-toggle" href="#" role="button" id="martiAccountMenu"
+                data-toggle="dropdown" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+                <i class="fas fa-user fa-fw" aria-hidden="true"></i>
+              </a>
+              <div class="dropdown-menu dropdown-menu-right shadow" aria-labelledby="martiAccountMenu">
+                <h6 class="dropdown-header" id="martiAccountName"></h6>
+                <a class="dropdown-item" id="martiManageAccounts" href="/accounts" hidden>Manage users</a>
+                <form action="/logout" method="post" id="martiSignOut">
+                  <button class="dropdown-item" type="submit">Sign out</button>
+                </form>
+              </div>
+            </li>
+
             <!-- Nav Item - modal -->
             <li class="nav-item dropdown no-arrow mx-1">
               <a class="nav-link dropdown-toggle" href="#" role="button" data-toggle="modal" data-target="#optionsModal">
                 <i class="fas fa-cog fa-fw"></i>
               </a>
             </li>
-
 
 
 

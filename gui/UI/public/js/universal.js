@@ -5,16 +5,6 @@ var taxonomicRankSelectedText;
 var taxonomicRankSelectedTextLowerCase;
 var selectedTaxonomicGroup = '';
 
-function updateSeasonalMartiLogo() {
-  const now = new Date();
-  document.documentElement.classList.toggle('marti-santa-hat', now.getMonth() === 11 && now.getDate() >= 10);
-
-  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  setTimeout(updateSeasonalMartiLogo, nextMidnight - now);
-}
-
-updateSeasonalMartiLogo();
-
 function initialiseTaxonomyOptions(barId) {
   const bar = document.getElementById(barId);
   const toggle = bar.querySelector('.martiTaxonomyToggle');
@@ -337,8 +327,8 @@ return time;
 };
 
 function urlFormat(){
-  if (restrictedMode && window.location.pathname.startsWith('/project/')) return;
-  var route = !restrictedMode && currentPage !== 'Projects' && clientProject
+  if (restrictedProjectBrowsing && window.location.pathname.startsWith('/project/')) return;
+  var route = !restrictedProjectBrowsing && currentPage !== 'Projects' && clientProject
     ? '/project/' + encodeURIComponent(clientProject) : '/';
   if (window.location.pathname !== route) window.history.pushState(null, document.title, route);
 }
@@ -513,6 +503,9 @@ function thresholdName(r) {
 socket = io.connect();
 
 var restrictedMode = false;
+var restrictedProjectBrowsing = false;
+var martiAccount = null;
+var martiSigningOut = false;
 uuid = null;
 currentPage = "";
 currentDashboardSampleName = "";
@@ -544,9 +537,15 @@ socket.on('connect', () => {
 
 
 socket.on('register-response', response => {
+  const reconnected = martiAccount && uuid && uuid !== response.id;
   uuid = response.id;
   restrictedMode = response.mode;
-  $('#projects-item').prop('hidden', restrictedMode);
+  martiAccount = response.account;
+  restrictedProjectBrowsing = restrictedMode && !martiAccount;
+  if (reconnected) {
+    window.location.reload();
+    return;
+  }
   console.log("id: " + response.id);
   console.log("mode: " + restrictedMode);
 
@@ -554,8 +553,23 @@ socket.on('register-response', response => {
     clientId: uuid
   });
 
-  $(function() { initialiseMartiBrowsing(); });
+  $(function() {
+    $('#projects-item').prop('hidden', restrictedProjectBrowsing);
+    $('#martiAccountControls').prop('hidden', !martiAccount);
+    $('#martiAccountName').text(martiAccount?.username || '');
+    $('#martiManageAccounts').prop('hidden', !martiAccount?.admin);
+    $('#new-item').prop('hidden', Boolean(martiAccount && restrictedMode));
+    initialiseMartiBrowsing();
+  });
 
+});
+
+socket.on('disconnect', reason => {
+  if (martiAccount && !martiSigningOut && reason === 'io server disconnect') window.location.reload();
+});
+
+$(function() {
+  $('#martiSignOut').on('submit', function() { martiSigningOut = true; });
 });
 
 

@@ -22,7 +22,7 @@ function initialiseMartiBrowsing() {
     }
     browsingStarted = true;
     martiProjects = response.projects;
-    if (restrictedMode) {
+    if (restrictedProjectBrowsing) {
       if (response.unavailableProject) {
         showMartiBrowsingError('This project link is unavailable.');
         return;
@@ -38,7 +38,7 @@ function initialiseMartiBrowsing() {
     if (!martiProjects.some(function(item) { return item.id === project; })) project = response.defaultProject;
     if (clientSample) { clientProject = project; return; }
     var showProjects = martiProjects.length > 1 && (!response.hasDefaultProject || !saved || saved.view === 'Projects');
-    if (!projectLink && (showProjects || !response.hasWatchedFolders)) {
+    if (!projectLink && (showProjects || !response.hasWatchedFolders || (martiAccount && !martiProjects.length))) {
       clientProject = project;
       openMartiProjects();
     } else {
@@ -92,8 +92,12 @@ function scheduleMartiProjectRefresh() {
   projectRefreshTimer = setTimeout(refreshMartiProjects, 150);
 }
 
+function projectIconClasses(icon) {
+  return 'fas fa-fw fa-' + (icon || 'folder');
+}
+
 function openMartiProjects() {
-  if (restrictedMode) return;
+  if (restrictedProjectBrowsing) return;
   browsingRequest++;
   loadMartiBrowsingView('Projects', function() {
     $('#martiWatchedFoldersGuide').prop('hidden', restrictedMode);
@@ -122,8 +126,8 @@ function refreshMartiProjects() {
     $('[data-create-project]').each(function() {
       this.hidden = restrictedMode || !response.hasWatchedFolders || ($(this).closest('#martiProjectsEmpty').length > 0) !== empty;
     });
-    $('#martiProjectsEmptyTitle').text(restrictedMode ? 'No projects have been configured.' : 'No projects yet.');
-    $('#martiProjectsEmptyText').text(restrictedMode ? 'Contact your MARTi administrator to set up a project.' :
+    $('#martiProjectsEmptyTitle').text(martiAccount && restrictedMode ? 'You have no assigned projects.' : restrictedMode ? 'No projects have been configured.' : 'No projects yet.');
+    $('#martiProjectsEmptyText').text(restrictedMode ? 'Contact your MARTi administrator for project access.' :
       response.hasWatchedFolders ? 'Create a project to group samples you already have loaded in MARTi.' :
       'Use Watched folders to add a MARTi output folder and load its sample results.');
     if (empty) {
@@ -143,7 +147,9 @@ function refreshMartiProjects() {
           event.preventDefault();
           openMartiSamples(project.id);
         }
-        $('<a>', { href: projectUrl, text: project.name }).on('click', openProject).appendTo($('<td>').appendTo(row));
+        var projectLink = $('<a>', { href: projectUrl }).on('click', openProject).appendTo($('<td>').appendTo(row));
+        $('<i>', { class: projectIconClasses(project.icon) + ' martiProjectIcon mr-2', 'aria-hidden': 'true' }).appendTo(projectLink);
+        projectLink.append(document.createTextNode(project.name));
         $('<td>').text(project.description || '—').appendTo(row);
         $('<td>', { 'data-sort-number': project.samples }).text(project.samples).appendTo(row);
         $('<td>', { 'data-sort-number': project.latestAnalysis ?? '' })
@@ -561,6 +567,8 @@ function initialiseProjectCreation() {
   var form = $('#martiCreateProjectForm');
   var nameInput = $('#martiNewProjectName');
   var descriptionInput = $('#martiNewProjectDescription');
+  var iconField = $('#martiProjectIconField');
+  var iconChoices = $('#martiProjectIconChoices');
   var status = $('#martiNewProjectStatus');
   var save = $('#martiSaveProject');
   var selectShown = $('#martiSelectShownProjectSamples');
@@ -577,6 +585,7 @@ function initialiseProjectCreation() {
   var saving = false;
   var editingProject = '';
   var editingRevision = null;
+  var editingIcon = '';
   var sharingAction = $('#martiProjectSharingAction');
   var shareUrl = $('#martiProjectShareUrl');
   var copyLink = $('#martiProjectCopyLink');
@@ -600,6 +609,7 @@ function initialiseProjectCreation() {
     $('#martiNewProjectCount').text(selection.size + (selection.size === 1 ? ' sample selected' : ' samples selected'));
     save.prop('disabled', saving || confirmSharing || (!editingProject && !selection.size) || !canSave);
     remove.add(confirmRemove).prop('disabled', saving || confirmSharing || !canSave);
+    iconField.prop('disabled', saving || !canSave);
     back.prop('disabled', saving);
     sharingAction.prop('disabled', saving || confirmSharing || !canSave);
     keepLink.add(confirmLink).prop('disabled', saving);
@@ -726,7 +736,10 @@ function initialiseProjectCreation() {
     var request = ++formRequest;
     editingProject = this.dataset.manageProject || '';
     editingRevision = null;
+    editingIcon = '';
     form[0].reset();
+    iconField.prop('hidden', true);
+    iconChoices.empty();
     showSharingLink('');
     nameInput.add(descriptionInput).prop('disabled', Boolean(editingProject));
     canSave = false;
@@ -758,6 +771,17 @@ function initialiseProjectCreation() {
       if (editingProject) {
         nameInput.val(response.name).prop('disabled', false).trigger('focus');
         descriptionInput.val(response.description || '').prop('disabled', false);
+        editingIcon = response.icon;
+        Object.entries(response.iconChoices || {}).forEach(function([icon, label]) {
+          var id = 'martiProjectIconChoice-' + icon;
+          var choice = $('<div>', { class: 'custom-control custom-radio mr-3 mb-2' }).appendTo(iconChoices);
+          $('<input>', { type: 'radio', name: 'projectIcon', id: id, value: icon, class: 'custom-control-input' })
+            .prop('checked', icon === editingIcon).appendTo(choice);
+          var caption = $('<label>', { for: id, class: 'custom-control-label text-nowrap' }).appendTo(choice);
+          $('<i>', { class: projectIconClasses(icon) + ' mr-1', 'aria-hidden': 'true' }).appendTo(caption);
+          caption.append(document.createTextNode(label));
+        });
+        iconField.prop('hidden', !iconChoices.children().length);
       }
       $('#martiProjectMembership').prop('hidden', !response.canEditResults);
       $('#martiProjectRulesNote').prop('hidden', response.canEditResults);
@@ -841,7 +865,9 @@ function initialiseProjectCreation() {
   form.on('submit', function(event) {
     event.preventDefault();
     if (removing || save.prop('disabled')) return;
+    const icon = iconChoices.find('input:checked').val();
     saveProject(editingProject ? 'project-update' : 'project-create', { project: editingProject, name: nameInput.val(),
+      icon: icon !== editingIcon ? icon : undefined,
       description: descriptionInput.val(), sharingAction: sharingAction.val(), samples: Array.from(selection.values()) });
   });
 
@@ -899,9 +925,11 @@ function openMartiSamples(project, ready) {
 
 function initialiseSampleProjectPicker() {
   var picker = $('#sampleProjectPicker').empty();
+  const activeProject = martiProjects.find(project => project.id === clientProject);
   $('#sampleProjectControl').prop('hidden', !martiProjects.length);
+  $('#sampleProjectIcon').attr('class', projectIconClasses(activeProject?.icon) + ' martiProjectIcon text-primary flex-shrink-0 mr-2');
   martiProjects.forEach(function(project) { $('<option>', { value: project.id, text: project.name }).appendTo(picker); });
-  picker.val(clientProject).prop('disabled', restrictedMode).off('.martiProjects')
+  picker.val(clientProject).prop('disabled', restrictedProjectBrowsing).off('.martiProjects')
     .on('change.martiProjects', function() { openMartiSamples(this.value); });
 }
 

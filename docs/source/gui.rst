@@ -87,6 +87,8 @@ directory, or the file given with ``--options``). Command-line options take prec
 * ``MinKNOWRunDirectory`` - where the New analysis page looks for read data (same as ``--minknow``).
 * ``TaxonomyDir`` - the NCBI taxonomy directory, for new analyses (same as ``--taxonomy``).
 * ``Port`` - the port to listen on (default 3000).
+* ``AccountsEnabled``, ``AccountsDatabase`` and ``AccountsOrigin`` - settings for :ref:`guiaccounts`.
+* ``BindAddress`` - the interface to listen on. The authenticated server defaults to localhost.
 * ``https`` - ``true`` to serve over HTTPS, with ``Key`` and ``Certificate`` giving the paths to the key and certificate files.
 * ``MaxSimultaneousAnalyses`` - how many analyses the New analysis page may run at once (default 10).
 * ``LLMPython``, ``LLMToolsDir``, ``LLMSettingsFile``, ``LLMTimeoutMinutes`` and ``LLMChatInRestrictedMode`` - settings
@@ -119,6 +121,49 @@ The server itself refuses these requests, so they cannot be made by getting roun
 
 Things that only affect a user's own browser are unaffected: plot settings, the colour palette, and the sample order,
 display names and groups on the Compare page.
+
+.. _guiaccounts:
+
+Accounts for a shared server
+----------------------------
+
+MARTi can require collaborators to sign in and restrict them to projects you assign. Account mode uses SQLite
+from Node.js 22.13 or later. Project definitions stay in ``projects.json``. Migrate project files to the UUID
+format before assigning access so project IDs stay stable. See :ref:`projects`.
+
+Create the first administrator from the MARTi checkout, using the account that will run the server.
+Enter a password of at least 10 characters twice when prompted. The terminal hides what you type.
+For a local test, add ``--generate-password`` to print a generated password after saving the account.
+
+.. code-block:: bash
+
+   node scripts/marti_accounts.js create-admin admin
+
+The database defaults to ``~/.marti/accounts.sqlite``. To use another database, pass its path after the username
+and supply the same path to the server with ``--accounts-db``. The CLI also supports ``reset-password`` with the
+same arguments. Store and back up the database in a private location.
+
+Start the GUI with the public HTTPS origin and forward traffic to port 3000 from a reverse proxy on the same
+host, including Socket.IO upgrades. Alternatively configure the GUI's own TLS certificate. For a local test,
+use ``--auth-origin http://127.0.0.1:3000`` and open that exact origin in the browser.
+
+.. code-block:: bash
+
+   marti_gui --accounts --auth-origin https://marti.example.org --marti /path/to/marti_output
+
+Sign in as the administrator. Open **Manage users** from the account menu to add collaborators and review
+their access. Use **Account settings** on a user's row to reset passwords, sign out sessions, enable, disable or
+delete the account. Deleting an account removes its
+memberships and signs out its active sessions. Keep at least one enabled administrator. Collaborators can view
+results and compare samples from all their assigned projects. A sample shared across projects is visible through
+any of their memberships.
+Use **Project access** on a collaborator's account to search projects, view saved assignments or select all
+shown results. **Save access** applies the changes together. Removing any membership signs the user out so
+an open tab loses access. Administrators can combine account mode
+with ``--restricted`` to keep the results interface read-only while retaining account administration.
+
+Project URLs in account mode require sign-in and project access. Existing restricted deployments without account
+mode continue to accept their sharing links.
 
 Links to samples and projects
 -----------------------------

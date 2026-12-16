@@ -16,6 +16,10 @@
   min-width: min(16rem, 100%);
 }
 
+.martiProjectIcon {
+  font-size: 1.125rem;
+}
+
 #sampleProjectControl[hidden] {
   display: none !important;
 }

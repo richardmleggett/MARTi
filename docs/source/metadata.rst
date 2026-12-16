@@ -104,6 +104,8 @@ folder supplied at startup, MARTi reads and saves project definitions in ``~/.ma
 Use ``schemaVersion: 2`` and a ``projects`` object for new files. Each project key is a lowercase UUIDv4. The
 ``name`` is the label shown in MARTi and ``description`` adds optional context. Set ``defaultProject`` to the UUID
 of the project to open at the root of a restricted server.
+Optionally set ``icon`` to a built-in symbol, for example ``{"type": "symbol", "name": "leaf"}``.
+Choose a symbol in **Manage project** or leave the field out to use the folder icon.
 
 Under ``include``, use ``directories``, ``runs`` and ``samples`` to match directories, runs and sample names, or use
 ``results`` to list individual result folders. A result can match any of these rules. Relative directory and result

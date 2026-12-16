@@ -17,7 +17,8 @@ narrow the list, then **Select all shown** to tick the matching rows. The **Resu
 result is stored and can be used for sorting. Search matches sample details and excludes the folder path. Click
 **Save project** to add the project to the Projects table.
 
-Use **Manage** to change a project's display name or description. You can also generate, copy, replace or remove its
+Use **Manage** to change a project's display name, description or icon. The icon appears next to the project
+name here and on the Samples page. Projects use a folder icon by default. You can also generate, copy, replace or remove its
 sharing link. **Generate a sharing link** saves a new link immediately and shows it in the open dialog.
 Removing or replacing a link shows a warning beneath the sharing controls. When you confirm, the previous URL stops
 working and any replacement link appears in the dialog.

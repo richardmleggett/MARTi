@@ -7,6 +7,7 @@ const homedir = require('os').homedir();
 const https = require('https');
 const path = require('path');
 const { createHash } = require('crypto');
+const { configureAccounts } = require('./services/accountRoutes');
 const { sampleHasTaxon, suggestTaxa } = require('./services/taxonFilter');
 const { normalizeHeatmapTaxaPresets } = require('./services/heatmapTaxaPresets');
 const { normalizeProjectSampleGroups } = require('./services/projectSampleGroups');
@@ -83,6 +84,10 @@ Options:
                        installation; or LLMToolsDir).
 -r, --restricted       Restricted mode: hides and refuses actions that change data or settings.
 --restricted-chat      In restricted mode, still offer the AI chat (off by default; or LLMChatInRestrictedMode:true).
+--accounts              Require local MARTi accounts.
+--accounts-db <path>    SQLite accounts file (default: ~/.marti/accounts.sqlite).
+--auth-origin <origin>  Public HTTPS origin for accounts, or a localhost HTTP origin for testing.
+--bind <address>        Address to listen on (accounts default to 127.0.0.1).
 --help, -h             Show this help message.
 
 Examples:
@@ -173,7 +178,7 @@ try {
             } else if (fields[0] == "MaxSimultaneousAnalyses") {
             serverOptions["MaxSimultaneousAnalyses"] = parseInt(fields[1]);
           } else {
-            serverOptions[fields[0]] = fields[1];
+            if (fields.length > 1) serverOptions[fields[0]] = fields.slice(1).join(':').trim();
           }
         };
       }
@@ -292,7 +297,17 @@ if (serverOptions["https"].toLowerCase() === 'true') {
  
 
 
-  var io = require('socket.io')(http);
+let accountAccess;
+const accountsEnabled = process.argv.includes('--accounts') ||
+  String(serverOptions.AccountsEnabled).toLowerCase() === 'true';
+const bindAddress = argv.bind || serverOptions.BindAddress || (accountsEnabled ? '127.0.0.1' : '0.0.0.0');
+const io = require('socket.io')(http, {
+  allowRequest(req, done) {
+    if (!accountAccess) return done(null, true);
+    const sameOrigin = !req.headers.origin || accountAccess.validOrigin(req);
+    return done(null, sameOrigin && Boolean(accountAccess.session(req)));
+  }
+});
 
 
 
@@ -426,6 +441,30 @@ function makeConfigFileString(form_object) {
 
 var Observer = require('./services/observer');
 
+if (accountsEnabled) {
+  const accountFile = path.resolve(argv['accounts-db'] || serverOptions.AccountsDatabase || path.join(homedir, '.marti', 'accounts.sqlite'));
+  const origin = argv['auth-origin'] || serverOptions.AccountsOrigin || '';
+  try {
+    const publicDirectory = fsExtra.realpathSync(path.join(__dirname, 'public'));
+    const databasePath = fsExtra.realpathSync(accountFile);
+    if (databasePath.startsWith(publicDirectory + path.sep)) throw new Error('Move the accounts database outside the public folder.');
+    if (!['localhost', '127.0.0.1', '::1'].includes(bindAddress) && serverOptions["https"].toLowerCase() !== 'true') {
+      throw new Error('Use HTTPS when the accounts server listens outside localhost.');
+    }
+    accountAccess = configureAccounts(app, accountFile, origin,
+      () => Object.entries(projectsDatabase).map(([id, project]) => ({ id, name: project.name })),
+      disconnectInvalidSessions);
+  } catch (error) {
+    console.error('Could not start MARTi accounts:', error.message);
+    process.exit(1);
+  }
+  io.use((socket, next) => {
+    socket.data.accountToken = accountAccess.getToken(socket.request);
+    if (!accountAccess.session(socket.request)) return next(new Error('Sign in to MARTi.'));
+    next();
+  });
+  setInterval(disconnectInvalidSessions, 1000).unref();
+}
 app.use(express.static(__dirname + '/public'));
 
 app.use(express.urlencoded({ extended: true }));
@@ -449,10 +488,7 @@ observer.on('id-file-removed', meta => {
       }
     }
 
-    io.sockets.emit('meta-update-available', {
-      runId: runId,
-      sampleId: ""
-    });
+    notifySampleChange('meta-update-available', runId, "");
   }
 
     delete sampleNamesDict[runId];
@@ -486,10 +522,7 @@ if (!data.sample.hasOwnProperty("runId")) {
     }
   }
 
-  io.sockets.emit('meta-update-available', {
-    runId: runId,
-    sampleId: sampleId
-  });
+  notifySampleChange('meta-update-available', runId, sampleId);
 }
 
 function updateMetaDataSampleNames(runId) {
@@ -519,10 +552,7 @@ function metaDataUpdateId(meta) {
   if(sampleMetaDict[runId]){
   updateMetaDataSampleNames(runId);
 
-  io.sockets.emit('meta-update-available', {
-    runId: runId,
-    sampleId: ""
-  });
+  notifySampleChange('meta-update-available', runId, "");
   }
 
 }
@@ -560,7 +590,8 @@ function narrativeKey(runId, sampleId) {
 
 function clientsViewingSample(runId, sampleId) {
   return Object.entries(clientData)
-    .filter(([uuid, entry]) => entry.selectedDashboardSample &&
+    .filter(([uuid, entry]) => (!accountAccess || userCanReadSample(accountAccess.accounts.session(entry.accountToken),
+      sampleMetaDict[runId]?.[sampleId]?.sample, sampleId)) && entry.selectedDashboardSample &&
       entry.selectedDashboardSample.name == sampleId && entry.selectedDashboardSample.runId == runId)
     .map(([uuid]) => uuid);
 }
@@ -635,10 +666,58 @@ function resultProjects(sample, name) {
     projectContains(projectsDatabase[project], sample, name)) : [];
 }
 
+function projectMemberships(user) {
+  return accountAccess && !user?.admin
+    ? (user ? accountAccess.accounts.projects(user.id) : new Set())
+    : null;
+}
+
+function userCanReadSample(user, sample, name, memberships = projectMemberships(user)) {
+  if (!memberships) return true;
+  return Boolean(sample && [...memberships].some(id =>
+    projectsDatabase[id] && projectContains(projectsDatabase[id], sample, name)));
+}
+
+function disconnectInvalidSessions() {
+  if (!accountAccess) return;
+  for (const socket of io.sockets.sockets.values()) {
+    if (!accountAccess.accounts.session(socket.data.accountToken)) socket.disconnect(true);
+  }
+}
+
+function notifySampleChange(event, runId, name, removedSample) {
+  const data = { runId, sampleId: name };
+  if (!accountAccess) {
+    if (event === 'sample-taxon-filter-data-updated') return io.sockets.emit(event);
+    return io.sockets.emit(event, data);
+  }
+  const candidates = name
+    ? [[name, removedSample || sampleMetaDict[runId]?.[name]?.sample]]
+    : Object.entries(sampleMetaDict[runId] || {}).map(([id, meta]) => [id, meta.sample]);
+  for (const [id, client] of Object.entries(clientData)) {
+    const user = accountAccess.accounts.session(client.accountToken);
+    if (!user) continue;
+    const memberships = projectMemberships(user);
+    if (candidates.some(([sampleName, sample]) => sample && userCanReadSample(user, sample, sampleName, memberships))) {
+      io.to(id).emit(event, data);
+    }
+  }
+}
+
+function notifyProjectChange(data) {
+  if (!accountAccess) return;
+  for (const [id, client] of Object.entries(clientData)) {
+    const user = accountAccess.accounts.session(client.accountToken);
+    if (user?.admin || (user && projectMemberships(user).has(data.project))) io.to(id).emit('projects-updated', data);
+  }
+}
+
 function samplesListedFor(clientId) {
   const project = clientData[clientId]?.project || (restrictedMode ? '' : defaultProject);
   const config = projectsEnabled ? projectsDatabase[project] : null;
-  if (projectsEnabled && !config) return [];
+  const user = clientData[clientId]?.user;
+  const memberships = projectMemberships(user);
+  if ((projectsEnabled && !config) || (memberships && !memberships.has(project))) return [];
   return Object.entries(sampleMetaDict).flatMap(([runId, samples]) =>
     Object.entries(samples).filter(([name, meta]) => projectContains(config, meta.sample, name))
       .map(([name]) => ({ runId, name })));
@@ -648,6 +727,7 @@ function comparisonSamples(client, selection) {
   const validated = [];
   const metadata = [];
   const seen = new Set();
+  const memberships = projectMemberships(client.user);
   const runNameCounts = new Map();
   for (const samples of Object.values(sampleMetaDict)) {
     const runName = Object.values(samples)[0]?.sample.pathRunName;
@@ -660,10 +740,11 @@ function comparisonSamples(client, selection) {
     const key = JSON.stringify([item.runId, item.name]);
     if (seen.has(key)) continue;
     const config = projectsDatabase[client.project];
-    const projects = restrictedMode
+    let projects = !accountAccess && restrictedMode
       ? (config && projectContains(config, sample, item.name) ? [client.project] : [])
       : resultProjects(sample, item.name);
-    if (projectsEnabled && !projects.length) continue;
+    if (memberships) projects = projects.filter(id => memberships.has(id));
+    if ((projectsEnabled || memberships) && !projects.length) continue;
     const project = projects.includes(item.project) ? item.project :
       projects.includes(client.project) ? client.project : projects[0] || '';
     seen.add(key);
@@ -671,7 +752,7 @@ function comparisonSamples(client, selection) {
     metadata.push({ ...sample, displayRunId: sample.runId, runId: item.runId, project, projects,
       projectName: projectsDatabase[project]?.name || '',
       projectNames: projects.map(id => projectsDatabase[id].name),
-      legacyRunAmbiguous: runNameCounts.get(sample.pathRunName) > 1 });
+      legacyRunAmbiguous: memberships ? true : runNameCounts.get(sample.pathRunName) > 1 });
   }
   return { selection: validated, metadata };
 }
@@ -688,10 +769,33 @@ function comparisonProjects(client) {
   return Array.from(new Set(client.selectedCompareSamples.map(sample => sample.project).filter(Boolean)));
 }
 
-function listProjects(visibleProject) {
-  const entries = Object.entries(projectsDatabase).filter(([id]) => visibleProject === undefined || id === visibleProject);
+const projectIcons = {
+  folder: 'Folder',
+  leaf: 'Leaf',
+  tint: 'Water droplet',
+  building: 'Building',
+  flask: 'Flask',
+  microscope: 'Microscope',
+  dna: 'DNA',
+  wind: 'Wind',
+  paw: 'Paw'
+};
+
+function isProjectIcon(name) {
+  return typeof name === 'string' && Object.hasOwn(projectIcons, name);
+}
+
+function projectIconName(definition) {
+  const icon = definition?.icon;
+  return icon?.type === 'symbol' && isProjectIcon(icon.name) ? icon.name : 'folder';
+}
+
+function listProjects(visibleProject, memberships) {
+  const entries = Object.entries(projectsDatabase).filter(([id]) =>
+    (!memberships || memberships.has(id)) && (visibleProject === undefined || id === visibleProject));
   const summaries = new Map(entries.map(([id, config]) =>
-    [id, { id, name: config.name, description: config.description, samples: 0, latestAnalysis: null }]));
+    [id, { id, name: config.name, description: config.description, icon: projectIconName(config.definition),
+      samples: 0, latestAnalysis: null }]));
   for (const samples of Object.values(sampleMetaDict)) {
     for (const [name, meta] of Object.entries(samples)) {
       for (const [id, summary] of summaries) {
@@ -742,28 +846,25 @@ function selectedDashboardSampleOf(clientId) {
 }
 
 
-function handleSampleUrl(clientId,uuid) {
-
-
-  let sampleFound = false;
-
-  for (const [run, samples] of Object.entries(sampleMetaDict)) {
-    for (const [sample, data] of Object.entries(samples)) {
-        if (data["sample"]?.uuid === uuid) {  
-            clientData[clientId].selectedDashboardSample.name = sample;
-            clientData[clientId].selectedDashboardSample.runId = run;
-
-            sampleFound = true; 
-            return;
-        }
+function findSampleByUuid(uuid, user) {
+  const memberships = projectMemberships(user);
+  let selected = null;
+  for (const [runId, samples] of Object.entries(sampleMetaDict)) {
+    for (const [name, { sample }] of Object.entries(samples)) {
+      if (sample?.uuid !== uuid || !userCanReadSample(user, sample, name, memberships)) continue;
+      if (!accountAccess) return { runId, name };
+      if (selected) return null;
+      selected = { runId, name };
     }
+  }
+  return selected;
 }
 
-  if (!sampleFound) {
-      io.to(clientId).emit('sample-not-found-url-switch', { status: "error", message: "Sample not found", sampleId: uuid });
-  }
-
-
+function handleSampleUrl(clientId, uuid) {
+  const client = clientData[clientId];
+  const selected = findSampleByUuid(uuid, client.user);
+  if (selected) client.selectedDashboardSample = selected;
+  else io.to(clientId).emit('sample-not-found-url-switch', { status: 'error', message: 'Sample not found', sampleId: uuid });
 }
 
 observer.on('meta-file-added', meta => {
@@ -778,6 +879,7 @@ observer.on('meta-file-removed', meta => {
 
   var sampleId = meta.id;
   var runId = meta.runName;
+  const removedSample = sampleMetaDict[runId]?.[sampleId]?.sample;
 
   if (sampleMetaDict.hasOwnProperty(runId) && sampleMetaDict[runId].hasOwnProperty(sampleId)) {
     delete sampleMetaDict[runId][sampleId];
@@ -821,10 +923,7 @@ observer.on('meta-file-removed', meta => {
 
   };
 
-  io.sockets.emit('sample-removed', {
-    runId: runId,
-    sampleId: sampleId
-  });
+  notifySampleChange('sample-removed', runId, sampleId, removedSample);
 
 
 });
@@ -853,10 +952,7 @@ var runId = meta.runId;
 
       sampleMetaDict[runId][sampleId]["sample"]["metadatafile"] = data;
 
-      io.sockets.emit('meta-update-available', {
-        runId: runId,
-        sampleId: sampleId
-      });
+      notifySampleChange('meta-update-available', runId, sampleId);
     }
   }
 
@@ -878,7 +974,7 @@ observer.on('tree-file-added', tree => {
     sampleTreeDict[tree.runName][tree.id][tree.lca]=tree.content;
   }
 
-  io.sockets.emit('sample-taxon-filter-data-updated');
+  notifySampleChange('sample-taxon-filter-data-updated', tree.runName, tree.id);
 
 
 });
@@ -893,7 +989,7 @@ observer.on('tree-file-updated', tree => {
 
   sampleTreeDict[tree.runName][tree.id][tree.lca]=tree.content;
 
-  io.sockets.emit('sample-taxon-filter-data-updated');
+  notifySampleChange('sample-taxon-filter-data-updated', tree.runName, tree.id);
 
   for (const [id, data] of Object.entries(clientData)) {
     if ((tree.id == data.selectedDashboardSample.name && tree.runName == data.selectedDashboardSample.runId) || (data.selectedCompareSamples.filter(e => e.name == tree.id && e.runId == tree.runName).length > 0)) {
@@ -1311,7 +1407,7 @@ app.get('/', function(req, res){
 });
 
 
-http.listen(selectedPort, '0.0.0.0', function(){
+http.listen(selectedPort, bindAddress, function(){
   console.log(`[${new Date().toLocaleString()}] listening on port ${selectedPort}`);
 });
 
@@ -1324,25 +1420,31 @@ app.get('/:runId/:sampleId/:lca/csv', function (req, res) {
   let sample = sampleMetaDict[run]?.[name]?.sample;
   if (!sample) {
     const matches = Object.values(sampleMetaDict).map(samples => samples[name]?.sample)
-      .filter(entry => entry?.pathRunName === run);
+      .filter(entry => entry?.pathRunName === run && userCanReadSample(req.martiUser, entry, name));
     if (matches.length === 1) sample = matches[0];
   }
-  if (!sample || !/^\d+(?:\.\d+)?$/.test(lca)) return res.sendStatus(404);
+  if (!sample || !userCanReadSample(req.martiUser, sample, name) || !/^\d+(?:\.\d+)?$/.test(lca)) return res.sendStatus(404);
   res.download(path.join(sample.jsonDir, 'assignments_ms' + lca + '.csv'));
 })
 
 app.get('/project/:project', function (req, res) {
   res.set('Referrer-Policy', 'no-referrer');
+  if (accountAccess) {
+    const project = projectForRoute(projectsDatabase, req.params.project, false);
+    const memberships = projectMemberships(req.martiUser);
+    if (!project || (memberships && !memberships.has(project))) return res.sendStatus(404);
+  }
   res.sendFile(__dirname + '/indexNode.html');
 })
 
 app.get('/sample/:sample', function (req, res) {
+  if (accountAccess && !findSampleByUuid(req.params.sample, req.martiUser)) return res.sendStatus(404);
   res.sendFile(__dirname + '/indexNode.html');
 })
 
 
 app.post('/new',(req, res) => {
-  if (restrictedMode) {
+  if (restrictedMode || (accountAccess && !req.martiUser.admin)) {
     console.log("Refused a new analysis request: the GUI is in restricted mode.");
     res.status(403).send('New analyses cannot be started in restricted mode.');
     return;
@@ -1397,7 +1499,47 @@ var clientCount;
 
 
 
+// New Socket.IO operations require explicit review before they are available to project members.
+const memberEvents = new Set([
+  'client-version-request', 'projects-request', 'browse-project-request', 'meta-request',
+  'heatmap-taxa-presets-request', 'compare-sample-groups-request',
+  'sample-taxon-suggestions-request', 'sample-taxon-filter-request', 'selected-dashboard-sample',
+  'selected-compare-samples', 'current-dashboard-sample-request', 'current-compare-samples-request',
+  'abundance-options-request', 'export-cutoff-options-request', 'compare-taxa-id-request',
+  'dashboard-tree-request', 'dashboard-genomeSpread-request', 'dashboard-meta-request',
+  'dashboard-narrative-request', 'dashboard-alerts-request', 'dashboard-accumulationChart-request',
+  'dashboard-dashboardAmrTable-request', 'compare-tree-request', 'compare-ordination-request',
+  'compare-dendrogram-request', 'compare-distance-matrix-request', 'compare-accumulation-request', 'compare-amr-request'
+]);
+
+function protectAccountSocket(socket) {
+  socket.use(([event, request, callback], next) => {
+    const user = accountAccess.accounts.session(socket.data.accountToken);
+    if (!user) {
+      socket.disconnect(true);
+      return;
+    }
+    if (event === 'hb_pong' || (event === 'register-request' && !socket.data.clientId && request && typeof request === 'object')) return next();
+    const id = socket.data.clientId;
+    const client = id && clientData[id];
+    if (!client || request?.clientId !== id || event === 'register-request' ||
+        event === 'post-to-grassroots-request' || (!user.admin && !memberEvents.has(event))) {
+      if (typeof callback === 'function') callback({ error: 'This operation is unavailable.' });
+      return;
+    }
+    client.user = user;
+    const memberships = projectMemberships(user);
+    const selection = client.selectedDashboardSample;
+    if (selection?.name && !userCanReadSample(user, sampleMetaDict[selection.runId]?.[selection.name]?.sample,
+        selection.name, memberships)) client.selectedDashboardSample = { name: '', runId: '' };
+    client.selectedCompareSamples = client.selectedCompareSamples.filter(({ runId, name }) =>
+      userCanReadSample(user, sampleMetaDict[runId]?.[name]?.sample, name, memberships));
+    next();
+  });
+}
+
 io.on('connect', function(socket){
+  if (accountAccess) protectAccountSocket(socket);
 
   clientCount = socket.client.conn.server.clientsCount;
   console.log(`[${new Date().toLocaleString()}] Connection added - users connected: ${clientCount}`);
@@ -1409,7 +1551,7 @@ io.on('connect', function(socket){
   socket.on('register-request', function(data){ // a client requests registration
     var id;
 
-    if (data.uuid == null) {
+    if (accountAccess || data.uuid == null) {
       id = uuidv4();
     } else {
       id = data.uuid;
@@ -1417,16 +1559,21 @@ io.on('connect', function(socket){
 
     const route = data.projectRoute ?? (!restrictedMode ? data.clientProject : '');
     const linkedProject = projectForRoute(projectsDatabase, route, restrictedMode);
-    const unavailableProject = Boolean(route && !linkedProject);
+    const user = accountAccess?.accounts.session(socket.data.accountToken);
+    const memberships = projectMemberships(user);
+    const availableProject = linkedProject && (!memberships || memberships.has(linkedProject)) ? linkedProject : '';
+    const unavailableProject = Boolean(route && !availableProject);
+    const permittedDefault = memberships && !memberships.has(defaultProject)
+      ? Object.keys(projectsDatabase).find(project => memberships.has(project)) : defaultProject;
     if(!clientData.hasOwnProperty(id)) {
       clientData[id] = {
         selectedDashboardSample: {
-          name: data.currentDashboardSampleName,
-          runId: data.currentDashboardSampleRun
+          name: accountAccess ? '' : data.currentDashboardSampleName,
+          runId: accountAccess ? '' : data.currentDashboardSampleRun
         },
         selectedCompareSamples: [],
-        project: linkedProject || (restrictedMode && (unavailableProject || !hasDefaultProject) ? '' : defaultProject),
-        unavailableProject,
+        project: availableProject || (!accountAccess && restrictedMode && (unavailableProject || !hasDefaultProject) ? '' : permittedDefault),
+        user, accountToken: socket.data.accountToken, unavailableProject,
         sample: data.clientSample
       };
       console.log(`[${new Date().toLocaleString()}][${id}] New client ID`);
@@ -1434,6 +1581,7 @@ io.on('connect', function(socket){
       console.log(`[${new Date().toLocaleString()}][${id}] Already exists in object`);
     }
 
+      if (accountAccess) socket.data.clientId = id;
       socket.join(id);
 
       if (data.clientSample) {
@@ -1443,7 +1591,8 @@ io.on('connect', function(socket){
 
       io.to(id).emit('register-response', {
         id: id,
-        mode: restrictedMode
+        mode: restrictedMode || Boolean(user && !user.admin),
+        account: user ? { username: user.username, admin: Boolean(user.admin) } : null
       });
 
       console.log(`[${new Date().toLocaleString()}][${id}] Client registered`);
@@ -1461,10 +1610,13 @@ io.on('connect', function(socket){
 
   socket.on('projects-request', (request, callback) => {
     if (typeof callback !== 'function' || !socket.rooms.has(request?.clientId)) return;
-    const project = restrictedMode ? clientData[request.clientId].project || '' : undefined;
-    callback({ projects: listProjects(project), defaultProject: project ?? defaultProject ?? '', hasDefaultProject,
-      currentProject: clientData[request.clientId].project || '',
-      unavailableProject: clientData[request.clientId].unavailableProject,
+    const client = clientData[request.clientId];
+    const project = restrictedMode && !accountAccess ? client.project || '' : undefined;
+    const projects = listProjects(project, projectMemberships(client.user));
+    const visibleDefault = projects.some(entry => entry.id === defaultProject) ? defaultProject : projects[0]?.id;
+    callback({ projects, defaultProject: project ?? visibleDefault ?? '', hasDefaultProject,
+      currentProject: client.project || '',
+      unavailableProject: client.unavailableProject,
       hasWatchedFolders: sampleWatchDirectories.size > 0 });
   });
 
@@ -1529,6 +1681,7 @@ io.on('connect', function(socket){
         ? Array.from(project.results).filter(directory => !loaded.has(directory)).length : 0;
       callback({ canSave: Boolean(source), canEditResults, samples, unavailableCount, revision: project ? projectRevision(project) : null,
         name: project?.name || '', description: project?.description || '',
+        icon: projectIconName(project?.definition), iconChoices: projectIcons,
         sharePath: project ? projectSharePath(request.project, project) : '' });
     } catch (error) {
       callback({ error: error.message });
@@ -1580,7 +1733,8 @@ io.on('connect', function(socket){
         runs: [], samples: [], directories: [], sampleGroups: [], heatmapTaxaPresets: null };
       publishProjectChange(null, id);
       callback({ project: id, projects: listProjects() });
-      socket.broadcast.emit('projects-updated', { project: id });
+      if (accountAccess) notifyProjectChange({ project: id });
+      else socket.broadcast.emit('projects-updated', { project: id });
     } catch (error) {
       callback({ error: error.message });
     }
@@ -1596,6 +1750,11 @@ io.on('connect', function(socket){
       const project = projectForManagement(previous, request.revision || null);
       const { name, description, sharingAction } = projectDetailsFromRequest(request);
       const definition = { ...project.definition, name, description };
+      if (request.icon !== undefined) {
+        if (!isProjectIcon(request.icon)) throw new Error('Choose one of the built-in project icons.');
+        if (request.icon === 'folder') delete definition.icon;
+        else definition.icon = { type: 'symbol', name: request.icon };
+      }
       updateProjectSharing(definition, sharingAction);
       let results = project.results;
       if (projectUsesResultList(project)) {
@@ -1611,7 +1770,8 @@ io.on('connect', function(socket){
       changeProjectInFiles(project.source, [], previous, project.definition, previous, definition);
       projectsDatabase[previous] = { ...project, name, description, definition, results };
       callback({ project: previous, projects: listProjects() });
-      socket.broadcast.emit('projects-updated', { project: previous });
+      if (accountAccess) notifyProjectChange({ project: previous });
+      else socket.broadcast.emit('projects-updated', { project: previous });
     } catch (error) {
       callback({ error: error.message });
     }
@@ -1630,7 +1790,11 @@ io.on('connect', function(socket){
       delete projectsDatabase[previous];
       publishProjectChange(previous, null);
       callback({ previous, project: null, projects: listProjects() });
-      socket.broadcast.emit('projects-updated', { previous, project: null });
+      if (accountAccess) {
+        accountAccess.accounts.removeProject(previous);
+        disconnectInvalidSessions();
+        notifyProjectChange({ previous, project: null });
+      } else socket.broadcast.emit('projects-updated', { previous, project: null });
     } catch (error) {
       callback({ error: error.message });
     }
@@ -1639,11 +1803,12 @@ io.on('connect', function(socket){
   socket.on('browse-project-request', (request, callback) => {
     const client = clientData[request?.clientId];
     if (typeof callback !== 'function' || !client || !socket.rooms.has(request.clientId)) return;
-    if (restrictedMode) {
+    if (restrictedMode && !accountAccess) {
       const project = client.project || '';
       return callback((request.project || '') === project ? { project } : { error: 'Project is unavailable.' });
     }
-    if (projectsEnabled && !projectsDatabase[request.project]) {
+    const memberships = projectMemberships(client.user);
+    if ((memberships && !memberships.has(request.project)) || (projectsEnabled && !projectsDatabase[request.project])) {
       callback({ error: 'Project is unavailable.' });
       return;
     }
@@ -1705,7 +1870,7 @@ io.on('connect', function(socket){
     for (const sample of samples) {
       if (!sample || typeof sample.runId !== 'string' || typeof sample.name !== 'string') continue;
       const metadata = sampleMetaDict[sample.runId] && sampleMetaDict[sample.runId][sample.name];
-      if (!metadata) continue;
+      if (!metadata || !userCanReadSample(client.user, metadata.sample, sample.name)) continue;
       const inComparison = client.selectedCompareSamples.some(item =>
         item.runId === sample.runId && item.name === sample.name);
       if (!allLoaded && !inComparison && !projectContains(config, metadata.sample, sample.name)) continue;
@@ -1852,6 +2017,11 @@ io.on('connect', function(socket){
         var id = sample.clientId;
         var sampleId = sample.name;
         var runId = sample.runId;
+        if (accountAccess) {
+          if (typeof runId !== 'string' || typeof sampleId !== 'string') return;
+          const result = sampleMetaDict[runId]?.[sampleId]?.sample;
+          if (!result || !userCanReadSample(clientData[id]?.user, result, sampleId)) return;
+        }
         clientData[id].selectedDashboardSample = {
           name: sampleId,
           runId: runId
@@ -2012,8 +2182,8 @@ io.on('connect', function(socket){
       narrative: (narrativeDict[runId] && narrativeDict[runId][sampleId]) || null,
       generating: narrativeJobs.isBusy(key),
       progress: narrativeJobs.lastProgress(key),
-      canGenerate: !restrictedMode,
-      configured: !restrictedMode && llmSettings.isConfigured(),
+      canGenerate: !restrictedMode && (!accountAccess || clientData[id].user?.admin),
+      configured: !restrictedMode && (!accountAccess || clientData[id].user?.admin) && llmSettings.isConfigured(),
       current: meta && meta.sample ? {
         readsAnalysed: meta.sample.readsAnalysed,
         martiStatus: meta.sample.martiStatus
@@ -2339,6 +2509,10 @@ socket.on('compare-tree-request', request => {
 
 
         socket.on('disconnect', () => {
+          if (accountAccess && socket.data.clientId) {
+            chatJobs.cancel(socket.data.clientId);
+            delete clientData[socket.data.clientId];
+          }
           clientCount = socket.client.conn.server.clientsCount; 
           let guiVersionAndClientCount = {clientCount, martiGuiVersion};
           console.log(`[${new Date().toLocaleString()}] Connection removed - users connected: ${clientCount}`);
